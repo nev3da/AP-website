@@ -238,7 +238,7 @@
                       .slice(0, 6)
                       .map(
                         (u) =>
-                          `<button type="button" class="user-pill ${u.inBox ? 'in-box' : ''}" data-action="inspect-char" data-char="${esc(u.charId)}" title="${u.inBox ? '★ 我的Box · ' : ''}${u.tags.join('/')}">${u.inBox ? '★' : ''}${esc(u.charName)}${!u.isOfficial && u.isGuide ? '<small>·攻</small>' : ''}</button>`
+                          `<button type="button" class="user-pill ${u.inBox ? 'in-box' : ''}" data-action="inspect-char" data-char="${esc(u.charId)}" title="${u.inBox ? '★ 我的Box · ' : ''}${u.tags.join('/')}">${u.inBox ? '★' : ''}${esc(u.charName)}${!u.isOfficial && u.isGuide ? '<small>·社区</small>' : ''}</button>`
                       )
                       .join('')
                   : `<span class="search-item-meta">暂无推荐角色</span>`;
@@ -707,7 +707,7 @@
           </label>
           <label class="toggle-chip ${state.includeGuideInByproduct ? 'active' : ''}">
             <input type="checkbox" ${state.includeGuideInByproduct ? 'checked' : ''} data-action="toggle-field" data-field="includeGuideInByproduct" />
-            <span>副产物含攻略配装</span>
+            <span>副产物含社区攻略配装</span>
           </label>
           <label class="toggle-chip ${state.include4StarInByproduct ? 'active' : ''}">
             <input type="checkbox" ${state.include4StarInByproduct ? 'checked' : ''} data-action="toggle-field" data-field="include4StarInByproduct" />
@@ -873,7 +873,7 @@
           </label>
           <label class="toggle-chip ${state.includeGuideInByproduct ? 'active' : ''}">
             <input type="checkbox" ${state.includeGuideInByproduct ? 'checked' : ''} data-action="toggle-field" data-field="includeGuideInByproduct" />
-            <span>副产物含攻略配装</span>
+            <span>副产物含社区攻略配装</span>
           </label>
           <label class="toggle-chip ${state.include4StarInByproduct ? 'active' : ''}">
             <input type="checkbox" ${state.include4StarInByproduct ? 'checked' : ''} data-action="toggle-field" data-field="include4StarInByproduct" />

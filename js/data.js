@@ -672,8 +672,8 @@ window.AP_DATA = (function () {
         },
         {
           id: 'guide_1',
-          label: '公测攻略 · 金装（长空协奏）',
-          source: '臧贺Lunmta 公测 1.0',
+          label: '社区攻略 · 金装（长空协奏）',
+          source: '社区 · 臧贺Lunmta 公测 1.0',
           setNote: '长空协奏 4件套（风光超限核心）',
           slots: { weapon: '云啸风吟', top: '星云同声', bottom: '心之回响', earring: '翠华响', ring: '琉璃卷云' }
         },
@@ -729,8 +729,8 @@ window.AP_DATA = (function () {
         },
         {
           id: 'guide_1',
-          label: '公测攻略 · 金装（藏锋破势）',
-          source: '臧贺Lunmta 公测 1.0',
+          label: '社区攻略 · 金装（藏锋破势）',
+          source: '社区 · 臧贺Lunmta 公测 1.0',
           setNote: '藏锋破势 4件套（光系直伤核爆）',
           slots: { weapon: '破晓之光', top: '勇者的锐意', bottom: '勇者的篇章', earring: '曙光坠临', ring: '晨星将升' }
         },
@@ -761,8 +761,8 @@ window.AP_DATA = (function () {
         },
         {
           id: 'guide_1',
-          label: '公测攻略 · 金装（藏锋破势）',
-          source: '臧贺Lunmta 公测 1.0',
+          label: '社区攻略 · 金装（藏锋破势）',
+          source: '社区 · 臧贺Lunmta 公测 1.0',
           setNote: '藏锋破势 4件套',
           slots: { weapon: '旷野烈阳', top: '勇者的锐意', bottom: '勇者的篇章', earring: '耀阳的征途', ring: '灼热的长路' }
         },
@@ -793,8 +793,8 @@ window.AP_DATA = (function () {
         },
         {
           id: 'guide_1',
-          label: '公测攻略 · 金装（星月齐音 2+1+1）',
-          source: '臧贺Lunmta 公测 1.0',
+          label: '社区攻略 · 金装（星月齐音 2+1+1）',
+          source: '社区 · 臧贺Lunmta 公测 1.0',
           setNote: '星月齐音 2件 + 行旅下 + 摧锋雷戒',
           slots: { weapon: '雷殛', top: '巡星之风', bottom: '战意征痕', earring: '逐霆猎响', ring: '惊霆的判罚' }
         },
@@ -825,8 +825,8 @@ window.AP_DATA = (function () {
         },
         {
           id: 'guide_1',
-          label: '公测攻略 · 金装（昂扬巡礼）',
-          source: '臧贺Lunmta 公测 1.0',
+          label: '社区攻略 · 金装（昂扬巡礼）',
+          source: '社区 · 臧贺Lunmta 公测 1.0',
           setNote: '昂扬巡礼 4件套',
           slots: { weapon: '峰折川断', top: '扬戈之意', bottom: '凯行之声', earring: '石心', ring: '山骨' }
         },
@@ -857,15 +857,15 @@ window.AP_DATA = (function () {
         },
         {
           id: 'guide_1',
-          label: '公测攻略 · 超限队（陷阵勇志）',
-          source: '臧贺Lunmta 公测 1.0',
+          label: '社区攻略 · 超限队（陷阵勇志）',
+          source: '社区 · 臧贺Lunmta 公测 1.0',
           setNote: '充能武器 + 陷阵勇志 4件套',
           slots: { weapon: '辉光裂痕', top: '归律之诗', bottom: '归律之音', earring: '陨霜之花', ring: '碎雪之晶' }
         },
         {
           id: 'guide_2',
-          label: '公测攻略 · 直伤队（行旅磨锋）',
-          source: '臧贺Lunmta 公测 1.0',
+          label: '社区攻略 · 直伤队（行旅磨锋）',
+          source: '社区 · 臧贺Lunmta 公测 1.0',
           setNote: '充能武器 + 行旅磨锋 4件（混搭紫装激流）',
           slots: { weapon: '辉光裂痕', top: '战风盈身', bottom: '战意征痕', earring: '激流', ring: '磐途遗痕' }
         },
@@ -896,8 +896,8 @@ window.AP_DATA = (function () {
         },
         {
           id: 'guide_1',
-          label: '公测攻略 · 金装（复奏之章）',
-          source: '臧贺Lunmta 公测 1.0',
+          label: '社区攻略 · 金装（复奏之章）',
+          source: '社区 · 臧贺Lunmta 公测 1.0',
           setNote: '复奏之章 4件套（全队回能加速）',
           slots: { weapon: '古木之谕', top: '星息流转', bottom: '星息之光', earring: '翠之息', ring: '青之生' }
         },
@@ -928,15 +928,15 @@ window.AP_DATA = (function () {
         },
         {
           id: 'guide_1',
-          label: '公测攻略 · 双充能（行旅磨锋）',
-          source: '臧贺Lunmta 公测 1.0',
+          label: '社区攻略 · 双充能（行旅磨锋）',
+          source: '社区 · 臧贺Lunmta 公测 1.0',
           setNote: '行旅磨锋 4件（混搭紫装激流）',
           slots: { weapon: '潮汐圣典', top: '战风盈身', bottom: '战意征痕', earring: '激流', ring: '巨浪击天' }
         },
         {
           id: 'guide_2',
-          label: '公测攻略 · 群怪过渡（紫装摧锋）',
-          source: '臧贺Lunmta 公测 1.0',
+          label: '社区攻略 · 群怪过渡（紫装摧锋）',
+          source: '社区 · 臧贺Lunmta 公测 1.0',
           setNote: '紫色 摧锋 4件套',
           slots: { weapon: '潮汐圣典', top: '破晓序曲', bottom: '夜幕终曲', earring: '断空印记', ring: '鸣霆余烬' }
         },
@@ -967,15 +967,15 @@ window.AP_DATA = (function () {
         },
         {
           id: 'guide_1',
-          label: '公测攻略 · 性价比（紫装摧锋）',
-          source: '臧贺Lunmta 公测 1.0',
+          label: '社区攻略 · 性价比（紫装摧锋）',
+          source: '社区 · 臧贺Lunmta 公测 1.0',
           setNote: '潮汐圣典 + 紫色 摧锋 4件套',
           slots: { weapon: '潮汐圣典', top: '破晓序曲', bottom: '夜幕终曲', earring: '断空印记', ring: '鸣霆余烬' }
         },
         {
           id: 'guide_2',
-          label: '公测攻略 · 双充能（行旅磨锋）',
-          source: '臧贺Lunmta 公测 1.0',
+          label: '社区攻略 · 双充能（行旅磨锋）',
+          source: '社区 · 臧贺Lunmta 公测 1.0',
           setNote: '潮汐圣典 + 行旅磨锋 4件（紫金混搭）',
           slots: { weapon: '潮汐圣典', top: '未竟的征途', bottom: '未尽的荒路', earring: '激流', ring: '巨浪击天' }
         },
@@ -1006,8 +1006,8 @@ window.AP_DATA = (function () {
         },
         {
           id: 'guide_1',
-          label: '公测攻略 · 金装（摧锋混搭）',
-          source: '臧贺Lunmta 公测 1.0',
+          label: '社区攻略 · 金装（摧锋混搭）',
+          source: '社区 · 臧贺Lunmta 公测 1.0',
           setNote: '摧锋 4件（紫装鸣霆余烬省资源）',
           slots: { weapon: '云啸风吟', top: '破阻长歌', bottom: '破风之锋', earring: '乘风巡空', ring: '鸣霆余烬' }
         },
@@ -1038,15 +1038,15 @@ window.AP_DATA = (function () {
         },
         {
           id: 'guide_1',
-          label: '公测攻略 · 短线（摧锋）',
-          source: '臧贺Lunmta 公测 1.0',
+          label: '社区攻略 · 短线（摧锋）',
+          source: '社区 · 臧贺Lunmta 公测 1.0',
           setNote: '摧锋 4件（紫装鸣霆余烬）',
           slots: { weapon: '迅霆断岳', top: '破阻长歌', bottom: '破风之锋', earring: '落雷的裁决', ring: '鸣霆余烬' }
         },
         {
           id: 'guide_2',
-          label: '公测攻略 · 长线（复奏2+散件）',
-          source: '臧贺Lunmta 公测 1.0',
+          label: '社区攻略 · 长线（复奏2+散件）',
+          source: '社区 · 臧贺Lunmta 公测 1.0',
           setNote: '复奏 2件 + 摧锋耳 + 陷阵雷戒',
           slots: { weapon: '迅霆断岳', top: '星息流转', bottom: '星息之光', earring: '落雷的裁决', ring: '碎星' }
         },
@@ -1079,8 +1079,8 @@ window.AP_DATA = (function () {
         },
         {
           id: 'guide_1',
-          label: '公测攻略 · 金装（长空协奏）',
-          source: '臧贺Lunmta 公测 1.0',
+          label: '社区攻略 · 金装（长空协奏）',
+          source: '社区 · 臧贺Lunmta 公测 1.0',
           setNote: '长空协奏 4件套',
           slots: { weapon: '不熄的炎光', top: '星云同声', bottom: '心之回响', earring: '赤焰融星', ring: '火华之绽' }
         },
@@ -1111,8 +1111,8 @@ window.AP_DATA = (function () {
         },
         {
           id: 'guide_1',
-          label: '公测攻略 · 金装（长空协奏）',
-          source: '臧贺Lunmta 公测 1.0',
+          label: '社区攻略 · 金装（长空协奏）',
+          source: '社区 · 臧贺Lunmta 公测 1.0',
           setNote: '长空协奏 4件套',
           slots: { weapon: '云啸风吟', top: '星云同声', bottom: '心之回响', earring: '翠华响', ring: '琉璃卷云' }
         },
@@ -1143,8 +1143,8 @@ window.AP_DATA = (function () {
         },
         {
           id: 'guide_1',
-          label: '公测攻略 · 金装（双充能·陷阵）',
-          source: '臧贺Lunmta 公测 1.0',
+          label: '社区攻略 · 金装（双充能·陷阵）',
+          source: '社区 · 臧贺Lunmta 公测 1.0',
           setNote: '不熄的炎光 + 陷阵勇志 4件套',
           slots: { weapon: '不熄的炎光', top: '归律之诗', bottom: '归律之音', earring: '灼长空', ring: '炽天穹' }
         },
@@ -1175,8 +1175,8 @@ window.AP_DATA = (function () {
         },
         {
           id: 'guide_1',
-          label: '公测攻略 · 直伤重击队（行旅磨锋）',
-          source: '臧贺Lunmta 公测 1.0',
+          label: '社区攻略 · 直伤重击队（行旅磨锋）',
+          source: '社区 · 臧贺Lunmta 公测 1.0',
           setNote: '行旅磨锋 4件（紫金混搭）',
           slots: { weapon: '不熄的炎光', top: '未竟的征途', bottom: '未尽的荒路', earring: '激流', ring: '巨浪击天' }
         },
@@ -1207,15 +1207,15 @@ window.AP_DATA = (function () {
         },
         {
           id: 'guide_1',
-          label: '公测攻略 · 长循环（陷阵勇志）',
-          source: '臧贺Lunmta 公测 1.0',
+          label: '社区攻略 · 长循环（陷阵勇志）',
+          source: '社区 · 臧贺Lunmta 公测 1.0',
           setNote: '陷阵勇志 4件套',
           slots: { weapon: '云啸风吟', top: '归律之诗', bottom: '归律之音', earring: '森与风的盟约', ring: '林间祈语' }
         },
         {
           id: 'guide_2',
-          label: '公测攻略 · 短线（行旅磨锋）',
-          source: '臧贺Lunmta 公测 1.0',
+          label: '社区攻略 · 短线（行旅磨锋）',
+          source: '社区 · 臧贺Lunmta 公测 1.0',
           setNote: '行旅磨锋 4件（混搭紫装激流）',
           slots: { weapon: '云啸风吟', top: '战风盈身', bottom: '战意征痕', earring: '激流', ring: '巨浪击天' }
         },
@@ -1246,8 +1246,8 @@ window.AP_DATA = (function () {
         },
         {
           id: 'guide_1',
-          label: '公测攻略 · 金装（长循环·陷阵）',
-          source: '臧贺Lunmta 公测 1.0',
+          label: '社区攻略 · 金装（长循环·陷阵）',
+          source: '社区 · 臧贺Lunmta 公测 1.0',
           setNote: '陷阵勇志 4件套',
           slots: { weapon: '迅霆断岳', top: '归律之诗', bottom: '归律之音', earring: '裂隙', ring: '碎星' }
         },
@@ -1278,8 +1278,8 @@ window.AP_DATA = (function () {
         },
         {
           id: 'guide_1',
-          label: '公测攻略 · 金装（陷阵勇志）',
-          source: '臧贺Lunmta 公测 1.0',
+          label: '社区攻略 · 金装（陷阵勇志）',
+          source: '社区 · 臧贺Lunmta 公测 1.0',
           setNote: '陷阵勇志 4件套（风光超限辅）',
           slots: { weapon: '辉光裂痕', top: '归律之诗', bottom: '归律之音', earring: '光之颂歌', ring: '光之祷告' }
         },
@@ -1310,15 +1310,15 @@ window.AP_DATA = (function () {
         },
         {
           id: 'guide_1',
-          label: '公测攻略 · 超限队（陷阵勇志）',
-          source: '臧贺Lunmta 公测 1.0',
+          label: '社区攻略 · 超限队（陷阵勇志）',
+          source: '社区 · 臧贺Lunmta 公测 1.0',
           setNote: '无瑕重刃 + 陷阵勇志 4件套',
           slots: { weapon: '无瑕重刃', top: '归律之诗', bottom: '归律之音', earring: '锐利之心', ring: '英勇守望' }
         },
         {
           id: 'guide_2',
-          label: '公测攻略 · 直伤队（行旅磨锋）',
-          source: '臧贺Lunmta 公测 1.0',
+          label: '社区攻略 · 直伤队（行旅磨锋）',
+          source: '社区 · 臧贺Lunmta 公测 1.0',
           setNote: '无瑕重刃 + 行旅磨锋 4件（混搭紫装激流）',
           slots: { weapon: '无瑕重刃', top: '战风盈身', bottom: '战意征痕', earring: '激流', ring: '巨浪击天' }
         },
@@ -1349,8 +1349,8 @@ window.AP_DATA = (function () {
         },
         {
           id: 'guide_1',
-          label: '公测攻略 · 六弦防御向（行旅磨锋）',
-          source: '臧贺Lunmta 公测 1.0',
+          label: '社区攻略 · 六弦防御向（行旅磨锋）',
+          source: '社区 · 臧贺Lunmta 公测 1.0',
           setNote: '潮汐圣典 + 行旅磨锋 4件套',
           slots: { weapon: '潮汐圣典', top: '战风盈身', bottom: '战意征痕', earring: '负岳之印', ring: '磐途遗痕' }
         },
@@ -1381,8 +1381,8 @@ window.AP_DATA = (function () {
         },
         {
           id: 'guide_1',
-          label: '公测攻略 · 六弦（复奏之章）',
-          source: '臧贺Lunmta 公测 1.0',
+          label: '社区攻略 · 六弦（复奏之章）',
+          source: '社区 · 臧贺Lunmta 公测 1.0',
           setNote: '复奏之章 4件套',
           slots: { weapon: '辉光裂痕', top: '星息流转', bottom: '星息之光', earring: '日月轮转', ring: '星河回澜' }
         },
@@ -1413,8 +1413,8 @@ window.AP_DATA = (function () {
         },
         {
           id: 'guide_1',
-          label: '公测攻略 · 佩佩队（复奏2+隙间2）',
-          source: '臧贺Lunmta 公测 1.0',
+          label: '社区攻略 · 佩佩队（复奏2+隙间2）',
+          source: '社区 · 臧贺Lunmta 公测 1.0',
           setNote: '迅霆断岳 + 复奏2件 + 隙间2件',
           slots: { weapon: '迅霆断岳', top: '星息流转', bottom: '星息之光', earring: '幽月印', ring: '寒日照' }
         },
