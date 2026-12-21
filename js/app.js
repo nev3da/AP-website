@@ -1941,32 +1941,37 @@
     const state = S.getState();
     const sync = S.getSyncStatus();
     const titleHtml = `<h2 class="modal-title">本地存档管理与自动同步</h2>`;
+    const manualOpenAttr = sync.supported ? '' : 'open';
     const bodyHtml = `
       <div class="search-item-meta" id="saveSummaryMeta">
         当前存档包含：<strong>${state.boxChars.length} 名</strong> Box 角色、<strong>${state.selectedChars.length} 名</strong> 待刷清单角色及所有部位进度。
       </div>
       <div id="saveSyncPanel">${buildSaveSyncPanelHtml(sync)}</div>
-      <div>
-        <div class="subsec-label"><span>手动导出 / 导入（全浏览器通用）</span></div>
-        <div style="display:flex;flex-wrap:wrap;gap:8px;">
-          <button type="button" class="btn btn-primary" id="btnDownloadJson">下载 .json 备份文件</button>
-          <button type="button" class="btn" id="btnCopyJson">复制存档 JSON</button>
-          <label class="btn" style="cursor:pointer;">
-            导入 .json 文件
-            <input type="file" accept=".json,application/json" id="fileImportJson" hidden />
-          </label>
+      <details class="save-manual-details" ${manualOpenAttr}>
+        <summary class="save-manual-summary">
+          <span>手动导出 / 导入 JSON（换设备或不支持自动同步时使用）</span>
+        </summary>
+        <div class="save-manual-body">
+          <div style="display:flex;flex-wrap:wrap;gap:8px;">
+            <button type="button" class="btn btn-primary" id="btnDownloadJson">下载 .json 备份文件</button>
+            <button type="button" class="btn" id="btnCopyJson">复制存档 JSON</button>
+            <label class="btn" style="cursor:pointer;">
+              导入 .json 文件
+              <input type="file" accept=".json,application/json" id="fileImportJson" hidden />
+            </label>
+          </div>
+          <div>
+            <div class="subsec-label"><span>存档 JSON 内容（也可直接粘贴后点下方「导入」）</span></div>
+            <textarea id="saveJsonTextarea" rows="8" style="width:100%;font-family:var(--f-mono);font-size:11.5px;padding:8px;background:var(--panel-soft);border:1px solid var(--line-strong);border-radius:3px;">${esc(jsonStr)}</textarea>
+          </div>
+          <div>
+            <button type="button" class="btn btn-ok" id="btnApplyImportJson">从文本框导入存档</button>
+          </div>
         </div>
-      </div>
-      <div>
-        <div class="subsec-label"><span>存档 JSON 内容（也可直接粘贴后点下方「导入」）</span></div>
-        <textarea id="saveJsonTextarea" rows="8" style="width:100%;font-family:var(--f-mono);font-size:11.5px;padding:8px;background:var(--panel-soft);border:1px solid var(--line-strong);border-radius:3px;">${esc(jsonStr)}</textarea>
-      </div>
-      <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">
-        <button type="button" class="btn btn-ok" id="btnApplyImportJson">从文本框导入存档</button>
-        <div style="display:flex;gap:8px;">
-          <button type="button" class="btn btn-danger" id="btnResetProgress">清空待刷与进度</button>
-          <button type="button" class="btn btn-danger" id="btnResetAll">恢复初始默认</button>
-        </div>
+      </details>
+      <div style="display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;padding-top:4px;border-top:1px solid var(--line);">
+        <button type="button" class="btn btn-danger" id="btnResetProgress">清空待刷与进度</button>
+        <button type="button" class="btn btn-danger" id="btnResetAll">恢复初始默认</button>
       </div>
     `;
     openModal(titleHtml, bodyHtml, { type: 'save', args: [], label: '存档管理' }, Object.assign({ resetHistory: true }, opts));
