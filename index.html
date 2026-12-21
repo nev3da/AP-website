@@ -41,8 +41,11 @@
           <button type="button" class="diff-btn" data-diff="lv70" title="星识 Lv.40~49：装备难度Ⅳ / 危机难度5（无保底金位，单次期望0.48件）">Lv.70</button>
         </div>
 
-        <button type="button" class="icon-btn" id="openSaveModalBtn" title="本地存档导出与导入">
+        <button type="button" class="icon-btn save-status-btn" id="openSaveModalBtn" title="本地存档管理与自动同步">
+          <span class="save-status-dot" id="saveStatusDot" hidden aria-hidden="true"></span>
           <span class="btn-label">存档</span>
+          <span class="save-status-tag" id="saveStatusTag" hidden></span>
+          <span class="save-unbound-badge" id="saveUnboundBadge" hidden aria-hidden="true">!</span>
         </button>
 
         <button type="button" class="icon-btn" id="themeToggleBtn" title="切换浅色/深色主题" aria-label="切换主题">

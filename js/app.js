@@ -42,6 +42,10 @@
   const elModalTitleWrap = document.getElementById('modalTitleWrap');
   const elModalBody = document.getElementById('modalBody');
   const elToastContainer = document.getElementById('toastContainer');
+  const elSaveModalBtn = document.getElementById('openSaveModalBtn');
+  const elSaveStatusDot = document.getElementById('saveStatusDot');
+  const elSaveStatusTag = document.getElementById('saveStatusTag');
+  const elSaveUnboundBadge = document.getElementById('saveUnboundBadge');
 
   // =========================================================================
   // 通用渲染辅助函数
@@ -1668,25 +1672,294 @@
     openModal(titleHtml, bodyHtml, { type: 'slot', args: [charId, slot], label: `${ch.name}·${D.SLOTS[slot].name}` }, opts);
   }
 
+  function fmtBackupTime(ts) {
+    if (!ts) return '从未备份';
+    const d = new Date(ts);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  }
+
+  function updateSaveStatusUI(sync) {
+    const info = sync || S.getSyncStatus();
+    if (!elSaveModalBtn || !elSaveStatusDot || !elSaveStatusTag) return;
+
+    elSaveModalBtn.classList.remove('is-synced', 'is-dirty', 'is-syncing', 'is-warn');
+    elSaveStatusDot.className = 'save-status-dot';
+    elSaveStatusDot.hidden = true;
+    elSaveStatusTag.hidden = true;
+    elSaveStatusTag.textContent = '';
+    if (elSaveUnboundBadge) {
+      elSaveUnboundBadge.hidden = Boolean(info.bound);
+    }
+
+    if (info.status === 'syncing') {
+      elSaveModalBtn.classList.add('is-syncing');
+      elSaveStatusDot.classList.add('dot-syncing');
+      elSaveStatusDot.hidden = false;
+      elSaveStatusTag.textContent = '同步中';
+      elSaveStatusTag.hidden = false;
+      elSaveModalBtn.title = `正在写入本地存档文件 ${info.fileName}…`;
+    } else if (info.bound && info.status === 'synced' && !info.dirty) {
+      elSaveModalBtn.classList.add('is-synced');
+      elSaveStatusDot.classList.add('dot-ok');
+      elSaveStatusDot.hidden = false;
+      elSaveStatusTag.textContent = '已同步';
+      elSaveStatusTag.hidden = false;
+      elSaveModalBtn.title = `已自动同步至本地文件：${info.fileName}（上次同步：${fmtBackupTime(info.lastBackupAt)}）`;
+    } else if (info.bound && info.status === 'need-permission') {
+      elSaveModalBtn.classList.add('is-warn');
+      elSaveStatusDot.classList.add('dot-warn');
+      elSaveStatusDot.hidden = false;
+      elSaveStatusTag.textContent = info.dirty ? '待同步' : '待续联';
+      elSaveStatusTag.hidden = false;
+      elSaveModalBtn.title = info.dirty
+        ? `有未写入的存档改动，点击授权继续自动同步至 ${info.fileName}`
+        : `已记住本地存档文件 ${info.fileName}，点击授权恢复自动同步`;
+    } else if (info.bound && info.status === 'error') {
+      elSaveModalBtn.classList.add('is-warn');
+      elSaveStatusDot.classList.add('dot-err');
+      elSaveStatusDot.hidden = false;
+      elSaveStatusTag.textContent = '同步失败';
+      elSaveStatusTag.hidden = false;
+      elSaveModalBtn.title = `写入 ${info.fileName} 失败：${info.lastError || '请重新绑定或手动导出'}`;
+    } else if (info.dirty) {
+      elSaveModalBtn.classList.add('is-dirty');
+      elSaveStatusDot.classList.add('dot-warn');
+      elSaveStatusDot.hidden = false;
+      elSaveStatusTag.textContent = '未备份';
+      elSaveStatusTag.hidden = false;
+      elSaveModalBtn.title = '有未备份的存档改动，点击备份或绑定本地自动同步文件';
+    } else {
+      elSaveModalBtn.title = !info.bound
+        ? '尚未绑定本地存档文件，点击绑定以防清理浏览器记录时丢失'
+        : info.lastBackupAt
+          ? `本地存档管理（上次备份：${fmtBackupTime(info.lastBackupAt)}）`
+          : '本地存档管理与自动同步';
+    }
+  }
+
+  function buildSaveSyncPanelHtml(info) {
+    const backupNote = info.lastBackupAt
+      ? `上次备份：<strong>${esc(fmtBackupTime(info.lastBackupAt))}</strong>${info.dirty ? ' · <span style="color:var(--warn);font-weight:700;">此后有新改动未备份</span>' : ' · <span style="color:var(--ok);font-weight:700;">已是最新</span>'}`
+      : info.dirty
+        ? `<span style="color:var(--warn);font-weight:700;">当前有尚未备份的存档数据</span>，建议绑定本地文件或下载 .json 备份，避免清理浏览器记录时丢失。`
+        : `尚未进行过本地文件备份（当前无待备份的新改动）。`;
+
+    if (!info.supported) {
+      return `
+        <section class="paper-card save-sync-card">
+          <div class="paper-card-hd">
+            <h3 class="paper-card-title">本地文件自动同步</h3>
+            <span class="chip">当前环境仅支持手动导出</span>
+          </div>
+          <div class="paper-card-bd" style="display:flex;flex-direction:column;gap:6px;font-size:12.5px;">
+            <div>${backupNote}</div>
+            <div class="search-item-meta">
+              自动写入本地文件需要桌面端 <strong>Chrome / Edge</strong> 通过 <strong>HTTPS（如 GitHub Pages）或本地服务</strong>打开；双击本地 <code>file://</code> 或手机/Safari 浏览器请使用下方的「下载 .json 备份文件」手动存档（顶部「存档」按钮仍会为你提示未备份改动）。
+            </div>
+          </div>
+        </section>
+      `;
+    }
+
+    let badgeHtml = `<span class="chip">未绑定本地文件</span>`;
+    let stripeClass = 'accent-stripe-amber';
+    let detailHtml = `
+      ${info.lastError ? `<div style="color:var(--red);font-size:12px;font-weight:600;">⚠ ${esc(info.lastError)}</div>` : ''}
+      <div class="search-item-meta">
+        选择电脑上任意一个 <code>.json</code> 文件（也可放在 OneDrive / 坚果云目录）完成一次性绑定。绑定后每次增删 Box、待刷或勾选出货，都会<strong>自动静默写入该本地文件</strong>，清理浏览器历史记录也不会丢。
+      </div>
+      <div class="save-sync-actions">
+        <button type="button" class="btn btn-primary" id="btnBindNewFile">绑定并保存到本地文件</button>
+        <button type="button" class="btn" id="btnBindExistingFile">打开已有本地存档并绑定</button>
+      </div>
+    `;
+
+    if (info.bound) {
+      if (info.status === 'synced') {
+        badgeHtml = `<span class="chip chip-ok">● 自动同步已开启</span>`;
+        stripeClass = 'accent-stripe-green';
+      } else if (info.status === 'syncing') {
+        badgeHtml = `<span class="chip">正在写入…</span>`;
+        stripeClass = 'accent-stripe-blue';
+      } else if (info.status === 'need-permission') {
+        badgeHtml = `<span class="chip chip-warn">需要授权续联</span>`;
+        stripeClass = 'accent-stripe-amber';
+      } else if (info.status === 'error') {
+        badgeHtml = `<span class="chip chip-warn">同步异常</span>`;
+        stripeClass = 'accent-stripe-amber';
+      }
+
+      detailHtml = `
+        <div class="save-sync-file-row">
+          <span>已绑定文件：<code>${esc(info.fileName)}</code></span>
+          ${info.lastError ? `<span style="color:var(--red);font-size:12px;">${esc(info.lastError)}</span>` : ''}
+        </div>
+        ${
+          info.status === 'need-permission'
+            ? `<div class="search-item-meta">出于浏览器安全策略，重新打开网页后需点击一次下方按钮重新授权，之后本页内的所有改动都会自动静默写入。</div>`
+            : `<div class="search-item-meta">此后每次改动都会自动静默覆写该文件；若在其他设备更新了此文件，可点「从本地文件重新读取」。</div>`
+        }
+        <div class="save-sync-actions">
+          ${
+            info.status === 'need-permission'
+              ? `<button type="button" class="btn btn-primary" id="btnReauthFile">授权继续自动同步</button>`
+              : `<button type="button" class="btn btn-ok" id="btnSyncNowFile">立即写入一次</button>`
+          }
+          <button type="button" class="btn" id="btnLoadBoundFile">从本地文件重新读取</button>
+          <button type="button" class="btn" id="btnBindNewFile">更换绑定文件</button>
+          <button type="button" class="btn btn-ghost" id="btnUnbindFile">解除绑定</button>
+        </div>
+      `;
+    }
+
+    return `
+      <section class="paper-card save-sync-card ${stripeClass}">
+        <div class="paper-card-hd">
+          <h3 class="paper-card-title">本地文件自动同步（防清浏览器丢失）</h3>
+          ${badgeHtml}
+        </div>
+        <div class="paper-card-bd" style="display:flex;flex-direction:column;gap:8px;font-size:12.5px;">
+          <div>${backupNote}</div>
+          ${detailHtml}
+        </div>
+      </section>
+    `;
+  }
+
+  function wireSaveSyncPanelEvents() {
+    const refreshPanelAndTextarea = () => {
+      const panel = document.getElementById('saveSyncPanel');
+      if (panel) {
+        panel.innerHTML = buildSaveSyncPanelHtml(S.getSyncStatus());
+        wireSaveSyncPanelEvents();
+      }
+      const ta = document.getElementById('saveJsonTextarea');
+      if (ta && document.activeElement !== ta) {
+        ta.value = S.exportJSON();
+      }
+      const summary = document.getElementById('saveSummaryMeta');
+      if (summary) {
+        const st = S.getState();
+        summary.innerHTML = `当前存档包含：<strong>${st.boxChars.length} 名</strong> Box 角色、<strong>${st.selectedChars.length} 名</strong> 待刷清单角色及所有部位进度。`;
+      }
+    };
+
+    const btnBindNew = document.getElementById('btnBindNewFile');
+    if (btnBindNew) {
+      btnBindNew.onclick = async () => {
+        try {
+          const st = await S.bindNewLocalFile();
+          refreshPanelAndTextarea();
+          showToast(`已绑定并写入本地文件「${st.fileName}」`);
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+          showToast((err && err.message) || '绑定本地文件失败');
+        }
+      };
+    }
+
+    const btnBindExisting = document.getElementById('btnBindExistingFile');
+    if (btnBindExisting) {
+      btnBindExisting.onclick = async () => {
+        try {
+          const res = await S.bindExistingLocalFile();
+          if (!res) return;
+          refreshPanelAndTextarea();
+          showToast(
+            res.loadedFromFile
+              ? `已加载并绑定「${res.status.fileName}」，后续改动将自动同步`
+              : `已绑定「${res.status.fileName}」`
+          );
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+          showToast((err && err.message) || '打开本地存档文件失败');
+        }
+      };
+    }
+
+    const btnReauth = document.getElementById('btnReauthFile');
+    if (btnReauth) {
+      btnReauth.onclick = async () => {
+        try {
+          const res = await S.reauthorizeLocalFile();
+          refreshPanelAndTextarea();
+          if (res.action === 'restored') {
+            showToast(`已从本地文件「${res.status.fileName}」恢复存档并开启自动同步`);
+          } else if (res.action === 'written') {
+            showToast(`已授权并将最新改动同步至「${res.status.fileName}」`);
+          } else {
+            showToast(`已恢复自动同步至「${res.status.fileName}」`);
+          }
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+          showToast((err && err.message) || '授权失败');
+        }
+      };
+    }
+
+    const btnSyncNow = document.getElementById('btnSyncNowFile');
+    if (btnSyncNow) {
+      btnSyncNow.onclick = async () => {
+        try {
+          const st = await S.syncNowToBoundFile();
+          refreshPanelAndTextarea();
+          showToast(`已立即写入「${st.fileName}」`);
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+          showToast((err && err.message) || '写入失败');
+        }
+      };
+    }
+
+    const btnLoadBound = document.getElementById('btnLoadBoundFile');
+    if (btnLoadBound) {
+      btnLoadBound.onclick = async () => {
+        try {
+          const st = await S.loadFromBoundFile();
+          refreshPanelAndTextarea();
+          showToast(`已从「${st.fileName}」重新读取存档`);
+        } catch (err) {
+          if (err && err.name === 'AbortError') return;
+          showToast((err && err.message) || '读取本地文件失败');
+        }
+      };
+    }
+
+    const btnUnbind = document.getElementById('btnUnbindFile');
+    if (btnUnbind) {
+      btnUnbind.onclick = async () => {
+        await S.unbindLocalFile();
+        refreshPanelAndTextarea();
+        showToast('已解除本地文件绑定（本地磁盘文件不会被删除）');
+      };
+    }
+  }
+
   function openSaveModal(opts) {
     const jsonStr = S.exportJSON();
     const state = S.getState();
-    const titleHtml = `<h2 class="modal-title">本地存档管理（单机离线 · 自动保存）</h2>`;
+    const sync = S.getSyncStatus();
+    const titleHtml = `<h2 class="modal-title">本地存档管理与自动同步</h2>`;
     const bodyHtml = `
-      <div class="search-item-meta">
-        当前已保存：<strong>${state.boxChars.length} 名</strong> Box 角色、<strong>${state.selectedChars.length} 名</strong> 待刷清单角色及所有部位进度。你可以随时导出 JSON 备份，换设备或清理浏览器缓存后重新导入。
+      <div class="search-item-meta" id="saveSummaryMeta">
+        当前存档包含：<strong>${state.boxChars.length} 名</strong> Box 角色、<strong>${state.selectedChars.length} 名</strong> 待刷清单角色及所有部位进度。
       </div>
-      <div style="display:flex;flex-wrap:wrap;gap:8px;">
-        <button type="button" class="btn btn-primary" id="btnCopyJson">复制存档 JSON</button>
-        <button type="button" class="btn" id="btnDownloadJson">下载 .json 备份文件</button>
-        <label class="btn" style="cursor:pointer;">
-          导入 .json 文件
-          <input type="file" accept=".json,application/json" id="fileImportJson" hidden />
-        </label>
+      <div id="saveSyncPanel">${buildSaveSyncPanelHtml(sync)}</div>
+      <div>
+        <div class="subsec-label"><span>手动导出 / 导入（全浏览器通用）</span></div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;">
+          <button type="button" class="btn btn-primary" id="btnDownloadJson">下载 .json 备份文件</button>
+          <button type="button" class="btn" id="btnCopyJson">复制存档 JSON</button>
+          <label class="btn" style="cursor:pointer;">
+            导入 .json 文件
+            <input type="file" accept=".json,application/json" id="fileImportJson" hidden />
+          </label>
+        </div>
       </div>
       <div>
         <div class="subsec-label"><span>存档 JSON 内容（也可直接粘贴后点下方「导入」）</span></div>
-        <textarea id="saveJsonTextarea" rows="10" style="width:100%;font-family:var(--f-mono);font-size:11.5px;padding:8px;background:var(--panel-soft);border:1px solid var(--line-strong);border-radius:3px;">${esc(jsonStr)}</textarea>
+        <textarea id="saveJsonTextarea" rows="8" style="width:100%;font-family:var(--f-mono);font-size:11.5px;padding:8px;background:var(--panel-soft);border:1px solid var(--line-strong);border-radius:3px;">${esc(jsonStr)}</textarea>
       </div>
       <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;">
         <button type="button" class="btn btn-ok" id="btnApplyImportJson">从文本框导入存档</button>
@@ -1698,9 +1971,14 @@
     `;
     openModal(titleHtml, bodyHtml, { type: 'save', args: [], label: '存档管理' }, Object.assign({ resetHistory: true }, opts));
 
+    wireSaveSyncPanelEvents();
+
     document.getElementById('btnCopyJson').onclick = () => {
       navigator.clipboard?.writeText(S.exportJSON()).then(
-        () => showToast('存档 JSON 已复制到剪贴板'),
+        () => {
+          S.markBackedUp('copy');
+          showToast('存档 JSON 已复制到剪贴板');
+        },
         () => showToast('请手动选中文本框内容复制')
       );
     };
@@ -1712,7 +1990,8 @@
       a.download = `ap-gear-archive-backup-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      showToast('已开始下载备份文件');
+      S.markBackedUp('download');
+      showToast('已下载 .json 备份文件');
     };
     document.getElementById('fileImportJson').onchange = (e) => {
       const file = e.target.files && e.target.files[0];
@@ -1721,6 +2000,7 @@
       reader.onload = () => {
         try {
           S.importJSON(String(reader.result));
+          if (!S.getSyncStatus().bound) S.markBackedUp('import');
           closeModal();
           showToast('存档导入成功！');
         } catch (err) {
@@ -1732,6 +2012,7 @@
     document.getElementById('btnApplyImportJson').onclick = () => {
       try {
         S.importJSON(document.getElementById('saveJsonTextarea').value);
+        if (!S.getSyncStatus().bound) S.markBackedUp('import');
         closeModal();
         showToast('存档导入成功！');
       } catch (err) {
@@ -2158,7 +2439,27 @@
     }
   });
 
-  // 订阅状态变更并首次渲染
+  // 订阅状态变更与本地同步状态，首次渲染
+  let lastNotifiedMissingErr = '';
   S.subscribe(render);
+  S.subscribeSync((info) => {
+    updateSaveStatusUI(info);
+    if (!info.bound && info.lastError && info.lastError !== lastNotifiedMissingErr) {
+      lastNotifiedMissingErr = info.lastError;
+      if (elModalBackdrop.hidden || !currentModal || currentModal.type !== 'save') {
+        showToast(info.lastError);
+      }
+    } else if (info.bound) {
+      lastNotifiedMissingErr = '';
+    }
+    if (!elModalBackdrop.hidden && currentModal && currentModal.type === 'save') {
+      const panel = document.getElementById('saveSyncPanel');
+      if (panel) {
+        panel.innerHTML = buildSaveSyncPanelHtml(info);
+        wireSaveSyncPanelEvents();
+      }
+    }
+  });
   render();
+  updateSaveStatusUI();
 })();
