@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>星原装备刷取规划器 · 蓝色星原：旅谣 公测 1.0 档案</title>
+  <meta name="description" content="《蓝色星原：旅谣》公测 1.0.0.30 装备刷取筛选与最优副本规划工具：支持多角色跨套装集合覆盖、装备本与危机讨伐概率比对、副产物角色透视、本地存档。" />
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <!-- 顶部固定通栏导航（参考星原档案室风格） -->
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="#planner" class="brand" id="brandHome" aria-label="返回首页">
+        <span class="brand-emblem" aria-hidden="true">✦</span>
+        <div class="brand-text">
+          <span class="brand-zh">星原装备档案</span>
+          <span class="brand-en">AZUR PROMILIA · GEAR ARCHIVE</span>
+        </div>
+        <span class="version-pill" id="versionPill">VOL. 1.0.0.30</span>
+      </a>
+
+      <!-- 全站实时搜索 -->
+      <div class="search-wrap" id="globalSearchWrap">
+        <span class="search-icon" aria-hidden="true">⌕</span>
+        <input
+          type="text"
+          id="globalSearchInput"
+          class="search-input"
+          placeholder="搜索角色、装备、套装、副本或首领… (Ctrl+K)"
+          autocomplete="off"
+        />
+        <button type="button" class="search-clear" id="globalSearchClear" hidden aria-label="清除搜索">×</button>
+        <div class="search-dropdown" id="globalSearchDropdown" hidden></div>
+      </div>
+
+      <!-- 右侧工具控件 -->
+      <div class="topbar-actions">
+        <div class="diff-switch" role="group" aria-label="副本难度档位">
+          <button type="button" class="diff-btn" data-diff="lv80" title="星识 Lv.50+：装备难度Ⅴ / 危机难度6（Slot1 100%出金，单次期望1.32件）">Lv.80</button>
+          <button type="button" class="diff-btn" data-diff="lv70" title="星识 Lv.40~49：装备难度Ⅳ / 危机难度5（无保底金位，单次期望0.48件）">Lv.70</button>
+        </div>
+
+        <button type="button" class="icon-btn" id="openSaveModalBtn" title="本地存档导出与导入">
+          <span class="btn-label">存档</span>
+        </button>
+
+        <button type="button" class="icon-btn" id="themeToggleBtn" title="切换浅色/深色主题" aria-label="切换主题">
+          <span id="themeToggleLabel">深色</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 模块子导航栏（带编号色标） -->
+  <nav class="subnav" aria-label="主功能导航">
+    <div class="subnav-inner">
+      <button type="button" class="nav-tab" data-tab="planner" data-accent="gold">
+        <span class="nav-num">01</span>
+        <span class="nav-title">多角色刷取规划</span>
+        <span class="nav-badge" id="navDemandBadge">0</span>
+      </button>
+      <button type="button" class="nav-tab" data-tab="compare" data-accent="blue">
+        <span class="nav-num">02</span>
+        <span class="nav-title">单件比对与副产物</span>
+      </button>
+      <button type="button" class="nav-tab" data-tab="characters" data-accent="amber">
+        <span class="nav-num">03</span>
+        <span class="nav-title">角色图鉴与配装</span>
+        <span class="nav-sub" id="navBoxBadge">Box 0</span>
+      </button>
+      <button type="button" class="nav-tab" data-tab="archive" data-accent="green">
+        <span class="nav-num">04</span>
+        <span class="nav-title">副本与装备反查</span>
+      </button>
+    </div>
+  </nav>
+
+  <!-- 主内容容器 -->
+  <main class="main-wrap" id="appMain"></main>
+
+  <!-- 页脚版本与数据源声明 -->
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <div class="footer-left">
+        <strong>数据审查声明：</strong>
+        本站全部数据严格采信 2026-11-26 国服公测后正式版本（基线客户端 <code>1.0.0.30</code> · 已核资源 <code>35418184</code>，含 12-17 源千代实装），交叉核验自
+        <code>promilia.wiki</code> 与 <code>azurpromiliawiki.net</code>，已剔除公测前内测旧数据。
+      </div>
+      <div class="footer-right">
+        <span>纯静态单机运行 · 自动保存于浏览器本地</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- 通用详情弹窗（角色详情 / 装备反查 / 自定义选装 / 存档管理） -->
+  <div class="modal-backdrop" id="modalBackdrop" hidden>
+    <div class="modal-dialog" id="modalDialog" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <div class="modal-title-wrap" id="modalTitleWrap"></div>
+        <button type="button" class="modal-close" id="modalCloseBtn" aria-label="关闭弹窗">×</button>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+    </div>
+  </div>
+
+  <!-- 轻量 Toast 提示 -->
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <!-- 经典脚本按依赖顺序加载：兼容 GitHub Pages 与本地双击离线打开 -->
+  <script src="./js/data.js"></script>
+  <script src="./js/store.js"></script>
+  <script src="./js/engine.js"></script>
+  <script src="./js/app.js"></script>
+</body>
+</html>
