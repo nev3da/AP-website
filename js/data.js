@@ -652,7 +652,7 @@ window.AP_DATA = (function () {
     return list;
   }
 
-  // 全 23 名公测已实装角色（含官方 Lv.45 5★ 推荐、公测 1.0 攻略推荐、4★ 中期过渡）
+  // 全 23 名公测已实装角色（含官方 Lv.45 5★ 推荐、4★ 中期过渡）
   const CHARACTERS = [
     {
       id: 'tushan_xiaoyu',
@@ -668,13 +668,6 @@ window.AP_DATA = (function () {
           label: '官方推荐（金色）',
           source: '官方系统 Lv.45',
           setNote: '长空协奏 4件套',
-          slots: { weapon: '云啸风吟', top: '星云同声', bottom: '心之回响', earring: '翠华响', ring: '琉璃卷云' }
-        },
-        {
-          id: 'guide_1',
-          label: '社区攻略 · 金装（长空协奏）',
-          source: '社区 · 臧贺Lunmta 公测 1.0',
-          setNote: '长空协奏 4件套（风光超限核心）',
           slots: { weapon: '云啸风吟', top: '星云同声', bottom: '心之回响', earring: '翠华响', ring: '琉璃卷云' }
         },
         {
@@ -728,13 +721,6 @@ window.AP_DATA = (function () {
           slots: { weapon: '破晓之光', top: '勇者的锐意', bottom: '勇者的篇章', earring: '曙光坠临', ring: '晨星将升' }
         },
         {
-          id: 'guide_1',
-          label: '社区攻略 · 金装（藏锋破势）',
-          source: '社区 · 臧贺Lunmta 公测 1.0',
-          setNote: '藏锋破势 4件套（光系直伤核爆）',
-          slots: { weapon: '破晓之光', top: '勇者的锐意', bottom: '勇者的篇章', earring: '曙光坠临', ring: '晨星将升' }
-        },
-        {
           id: 'mid4',
           label: '中期过渡（紫色）',
           source: '紫装过渡',
@@ -756,13 +742,6 @@ window.AP_DATA = (function () {
           id: 'official',
           label: '官方推荐（金色）',
           source: '官方系统 Lv.45',
-          setNote: '藏锋破势 4件套',
-          slots: { weapon: '旷野烈阳', top: '勇者的锐意', bottom: '勇者的篇章', earring: '耀阳的征途', ring: '灼热的长路' }
-        },
-        {
-          id: 'guide_1',
-          label: '社区攻略 · 金装（藏锋破势）',
-          source: '社区 · 臧贺Lunmta 公测 1.0',
           setNote: '藏锋破势 4件套',
           slots: { weapon: '旷野烈阳', top: '勇者的锐意', bottom: '勇者的篇章', earring: '耀阳的征途', ring: '灼热的长路' }
         },
@@ -792,13 +771,6 @@ window.AP_DATA = (function () {
           slots: { weapon: '雷殛', top: '巡星之风', bottom: '齐律之履', earring: '逐霆猎响', ring: '雷羽疾歌' }
         },
         {
-          id: 'guide_1',
-          label: '社区攻略 · 金装（星月齐音 2+1+1）',
-          source: '社区 · 臧贺Lunmta 公测 1.0',
-          setNote: '星月齐音 2件 + 行旅下 + 摧锋雷戒',
-          slots: { weapon: '雷殛', top: '巡星之风', bottom: '战意征痕', earring: '逐霆猎响', ring: '惊霆的判罚' }
-        },
-        {
           id: 'mid4',
           label: '中期过渡（紫色）',
           source: '紫装过渡',
@@ -820,13 +792,6 @@ window.AP_DATA = (function () {
           id: 'official',
           label: '官方推荐（金色）',
           source: '官方系统 Lv.45',
-          setNote: '昂扬巡礼 4件套',
-          slots: { weapon: '峰折川断', top: '扬戈之意', bottom: '凯行之声', earring: '石心', ring: '山骨' }
-        },
-        {
-          id: 'guide_1',
-          label: '社区攻略 · 金装（昂扬巡礼）',
-          source: '社区 · 臧贺Lunmta 公测 1.0',
           setNote: '昂扬巡礼 4件套',
           slots: { weapon: '峰折川断', top: '扬戈之意', bottom: '凯行之声', earring: '石心', ring: '山骨' }
         },
@@ -856,20 +821,6 @@ window.AP_DATA = (function () {
           slots: { weapon: '霜雪万年', top: '归律之诗', bottom: '归律之音', earring: '陨霜之花', ring: '碎雪之晶' }
         },
         {
-          id: 'guide_1',
-          label: '社区攻略 · 超限队（陷阵勇志）',
-          source: '社区 · 臧贺Lunmta 公测 1.0',
-          setNote: '充能武器 + 陷阵勇志 4件套',
-          slots: { weapon: '辉光裂痕', top: '归律之诗', bottom: '归律之音', earring: '陨霜之花', ring: '碎雪之晶' }
-        },
-        {
-          id: 'guide_2',
-          label: '社区攻略 · 直伤队（行旅磨锋）',
-          source: '社区 · 臧贺Lunmta 公测 1.0',
-          setNote: '充能武器 + 行旅磨锋 4件（混搭紫装激流）',
-          slots: { weapon: '辉光裂痕', top: '战风盈身', bottom: '战意征痕', earring: '激流', ring: '磐途遗痕' }
-        },
-        {
           id: 'mid4',
           label: '中期过渡（紫色）',
           source: '紫装过渡',
@@ -893,13 +844,6 @@ window.AP_DATA = (function () {
           source: '官方系统 Lv.45',
           setNote: '愈伤的慈悲 4件套',
           slots: { weapon: '古木之谕', top: '树海之荫', bottom: '朝露之嬉', earring: '树海同契', ring: '青藤礼赞' }
-        },
-        {
-          id: 'guide_1',
-          label: '社区攻略 · 金装（复奏之章）',
-          source: '社区 · 臧贺Lunmta 公测 1.0',
-          setNote: '复奏之章 4件套（全队回能加速）',
-          slots: { weapon: '古木之谕', top: '星息流转', bottom: '星息之光', earring: '翠之息', ring: '青之生' }
         },
         {
           id: 'mid4',
@@ -927,20 +871,6 @@ window.AP_DATA = (function () {
           slots: { weapon: '潮汐圣典', top: '树海之荫', bottom: '朝露之嬉', earring: '涌泉之礼', ring: '涟漪不息' }
         },
         {
-          id: 'guide_1',
-          label: '社区攻略 · 双充能（行旅磨锋）',
-          source: '社区 · 臧贺Lunmta 公测 1.0',
-          setNote: '行旅磨锋 4件（混搭紫装激流）',
-          slots: { weapon: '潮汐圣典', top: '战风盈身', bottom: '战意征痕', earring: '激流', ring: '巨浪击天' }
-        },
-        {
-          id: 'guide_2',
-          label: '社区攻略 · 群怪过渡（紫装摧锋）',
-          source: '社区 · 臧贺Lunmta 公测 1.0',
-          setNote: '紫色 摧锋 4件套',
-          slots: { weapon: '潮汐圣典', top: '破晓序曲', bottom: '夜幕终曲', earring: '断空印记', ring: '鸣霆余烬' }
-        },
-        {
           id: 'mid4',
           label: '中期过渡（紫色）',
           source: '紫装过渡',
@@ -964,20 +894,6 @@ window.AP_DATA = (function () {
           source: '官方系统 Lv.45',
           setNote: '隙间锐影 4件套',
           slots: { weapon: '潮鸣之声', top: '青霄决意', bottom: '青霄奏鸣', earring: '深葬之渊', ring: '沉溺之崖' }
-        },
-        {
-          id: 'guide_1',
-          label: '社区攻略 · 性价比（紫装摧锋）',
-          source: '社区 · 臧贺Lunmta 公测 1.0',
-          setNote: '潮汐圣典 + 紫色 摧锋 4件套',
-          slots: { weapon: '潮汐圣典', top: '破晓序曲', bottom: '夜幕终曲', earring: '断空印记', ring: '鸣霆余烬' }
-        },
-        {
-          id: 'guide_2',
-          label: '社区攻略 · 双充能（行旅磨锋）',
-          source: '社区 · 臧贺Lunmta 公测 1.0',
-          setNote: '潮汐圣典 + 行旅磨锋 4件（紫金混搭）',
-          slots: { weapon: '潮汐圣典', top: '未竟的征途', bottom: '未尽的荒路', earring: '激流', ring: '巨浪击天' }
         },
         {
           id: 'mid4',
@@ -1005,13 +921,6 @@ window.AP_DATA = (function () {
           slots: { weapon: '云啸风吟', top: '破阻长歌', bottom: '破风之锋', earring: '乘风巡空', ring: '乘风长行' }
         },
         {
-          id: 'guide_1',
-          label: '社区攻略 · 金装（摧锋混搭）',
-          source: '社区 · 臧贺Lunmta 公测 1.0',
-          setNote: '摧锋 4件（紫装鸣霆余烬省资源）',
-          slots: { weapon: '云啸风吟', top: '破阻长歌', bottom: '破风之锋', earring: '乘风巡空', ring: '鸣霆余烬' }
-        },
-        {
           id: 'mid4',
           label: '中期过渡（紫色）',
           source: '紫装过渡',
@@ -1035,20 +944,6 @@ window.AP_DATA = (function () {
           source: '官方系统 Lv.45',
           setNote: '摧锋 4件套',
           slots: { weapon: '迅霆断岳', top: '破阻长歌', bottom: '破风之锋', earring: '落雷的裁决', ring: '惊霆的判罚' }
-        },
-        {
-          id: 'guide_1',
-          label: '社区攻略 · 短线（摧锋）',
-          source: '社区 · 臧贺Lunmta 公测 1.0',
-          setNote: '摧锋 4件（紫装鸣霆余烬）',
-          slots: { weapon: '迅霆断岳', top: '破阻长歌', bottom: '破风之锋', earring: '落雷的裁决', ring: '鸣霆余烬' }
-        },
-        {
-          id: 'guide_2',
-          label: '社区攻略 · 长线（复奏2+散件）',
-          source: '社区 · 臧贺Lunmta 公测 1.0',
-          setNote: '复奏 2件 + 摧锋耳 + 陷阵雷戒',
-          slots: { weapon: '迅霆断岳', top: '星息流转', bottom: '星息之光', earring: '落雷的裁决', ring: '碎星' }
         },
         {
           id: 'mid4',
@@ -1078,13 +973,6 @@ window.AP_DATA = (function () {
           slots: { weapon: '不熄的炎光', top: '星云同声', bottom: '心之回响', earring: '赤焰融星', ring: '火华之绽' }
         },
         {
-          id: 'guide_1',
-          label: '社区攻略 · 金装（长空协奏）',
-          source: '社区 · 臧贺Lunmta 公测 1.0',
-          setNote: '长空协奏 4件套',
-          slots: { weapon: '不熄的炎光', top: '星云同声', bottom: '心之回响', earring: '赤焰融星', ring: '火华之绽' }
-        },
-        {
           id: 'mid4',
           label: '中期过渡（紫色）',
           source: '紫装过渡',
@@ -1108,13 +996,6 @@ window.AP_DATA = (function () {
           source: '官方系统 Lv.45',
           setNote: '星月齐音 4件套',
           slots: { weapon: '云啸风吟', top: '巡星之风', bottom: '齐律之履', earring: '静聆森音', ring: '绿野风吟' }
-        },
-        {
-          id: 'guide_1',
-          label: '社区攻略 · 金装（长空协奏）',
-          source: '社区 · 臧贺Lunmta 公测 1.0',
-          setNote: '长空协奏 4件套',
-          slots: { weapon: '云啸风吟', top: '星云同声', bottom: '心之回响', earring: '翠华响', ring: '琉璃卷云' }
         },
         {
           id: 'mid4',
@@ -1142,13 +1023,6 @@ window.AP_DATA = (function () {
           slots: { weapon: '旷野烈阳', top: '归律之诗', bottom: '归律之音', earring: '灼长空', ring: '炽天穹' }
         },
         {
-          id: 'guide_1',
-          label: '社区攻略 · 金装（双充能·陷阵）',
-          source: '社区 · 臧贺Lunmta 公测 1.0',
-          setNote: '不熄的炎光 + 陷阵勇志 4件套',
-          slots: { weapon: '不熄的炎光', top: '归律之诗', bottom: '归律之音', earring: '灼长空', ring: '炽天穹' }
-        },
-        {
           id: 'mid4',
           label: '中期过渡（紫色）',
           source: '紫装过渡',
@@ -1172,13 +1046,6 @@ window.AP_DATA = (function () {
           source: '官方系统 Lv.45',
           setNote: '陷阵勇志 4件套',
           slots: { weapon: '不熄的炎光', top: '归律之诗', bottom: '归律之音', earring: '灼长空', ring: '炽天穹' }
-        },
-        {
-          id: 'guide_1',
-          label: '社区攻略 · 直伤重击队（行旅磨锋）',
-          source: '社区 · 臧贺Lunmta 公测 1.0',
-          setNote: '行旅磨锋 4件（紫金混搭）',
-          slots: { weapon: '不熄的炎光', top: '未竟的征途', bottom: '未尽的荒路', earring: '激流', ring: '巨浪击天' }
         },
         {
           id: 'mid4',
@@ -1206,20 +1073,6 @@ window.AP_DATA = (function () {
           slots: { weapon: '云啸风吟', top: '归律之诗', bottom: '归律之音', earring: '森与风的盟约', ring: '林间祈语' }
         },
         {
-          id: 'guide_1',
-          label: '社区攻略 · 长循环（陷阵勇志）',
-          source: '社区 · 臧贺Lunmta 公测 1.0',
-          setNote: '陷阵勇志 4件套',
-          slots: { weapon: '云啸风吟', top: '归律之诗', bottom: '归律之音', earring: '森与风的盟约', ring: '林间祈语' }
-        },
-        {
-          id: 'guide_2',
-          label: '社区攻略 · 短线（行旅磨锋）',
-          source: '社区 · 臧贺Lunmta 公测 1.0',
-          setNote: '行旅磨锋 4件（混搭紫装激流）',
-          slots: { weapon: '云啸风吟', top: '战风盈身', bottom: '战意征痕', earring: '激流', ring: '巨浪击天' }
-        },
-        {
           id: 'mid4',
           label: '中期过渡（紫色）',
           source: '紫装过渡',
@@ -1241,13 +1094,6 @@ window.AP_DATA = (function () {
           id: 'official',
           label: '官方推荐（金色）',
           source: '官方系统 Lv.45',
-          setNote: '陷阵勇志 4件套',
-          slots: { weapon: '迅霆断岳', top: '归律之诗', bottom: '归律之音', earring: '裂隙', ring: '碎星' }
-        },
-        {
-          id: 'guide_1',
-          label: '社区攻略 · 金装（长循环·陷阵）',
-          source: '社区 · 臧贺Lunmta 公测 1.0',
           setNote: '陷阵勇志 4件套',
           slots: { weapon: '迅霆断岳', top: '归律之诗', bottom: '归律之音', earring: '裂隙', ring: '碎星' }
         },
@@ -1277,13 +1123,6 @@ window.AP_DATA = (function () {
           slots: { weapon: '辉光裂痕', top: '归律之诗', bottom: '归律之音', earring: '光之颂歌', ring: '光之祷告' }
         },
         {
-          id: 'guide_1',
-          label: '社区攻略 · 金装（陷阵勇志）',
-          source: '社区 · 臧贺Lunmta 公测 1.0',
-          setNote: '陷阵勇志 4件套（风光超限辅）',
-          slots: { weapon: '辉光裂痕', top: '归律之诗', bottom: '归律之音', earring: '光之颂歌', ring: '光之祷告' }
-        },
-        {
           id: 'mid4',
           label: '中期过渡（紫色）',
           source: '紫装过渡',
@@ -1307,20 +1146,6 @@ window.AP_DATA = (function () {
           source: '官方系统 Lv.45',
           setNote: '陷阵勇志 4件套',
           slots: { weapon: '无瑕重刃', top: '归律之诗', bottom: '归律之音', earring: '锐利之心', ring: '英勇守望' }
-        },
-        {
-          id: 'guide_1',
-          label: '社区攻略 · 超限队（陷阵勇志）',
-          source: '社区 · 臧贺Lunmta 公测 1.0',
-          setNote: '无瑕重刃 + 陷阵勇志 4件套',
-          slots: { weapon: '无瑕重刃', top: '归律之诗', bottom: '归律之音', earring: '锐利之心', ring: '英勇守望' }
-        },
-        {
-          id: 'guide_2',
-          label: '社区攻略 · 直伤队（行旅磨锋）',
-          source: '社区 · 臧贺Lunmta 公测 1.0',
-          setNote: '无瑕重刃 + 行旅磨锋 4件（混搭紫装激流）',
-          slots: { weapon: '无瑕重刃', top: '战风盈身', bottom: '战意征痕', earring: '激流', ring: '巨浪击天' }
         },
         {
           id: 'mid4',
@@ -1348,13 +1173,6 @@ window.AP_DATA = (function () {
           slots: { weapon: '峰折川断', top: '战风盈身', bottom: '战意征痕', earring: '负岳之印', ring: '磐途遗痕' }
         },
         {
-          id: 'guide_1',
-          label: '社区攻略 · 六弦防御向（行旅磨锋）',
-          source: '社区 · 臧贺Lunmta 公测 1.0',
-          setNote: '潮汐圣典 + 行旅磨锋 4件套',
-          slots: { weapon: '潮汐圣典', top: '战风盈身', bottom: '战意征痕', earring: '负岳之印', ring: '磐途遗痕' }
-        },
-        {
           id: 'mid4',
           label: '中期过渡（紫色）',
           source: '紫装过渡',
@@ -1378,13 +1196,6 @@ window.AP_DATA = (function () {
           source: '官方系统 Lv.45',
           setNote: '愈伤的慈悲 4件套',
           slots: { weapon: '辉光裂痕', top: '树海之荫', bottom: '朝露之嬉', earring: '圣辉回响', ring: '圣辉恩祝' }
-        },
-        {
-          id: 'guide_1',
-          label: '社区攻略 · 六弦（复奏之章）',
-          source: '社区 · 臧贺Lunmta 公测 1.0',
-          setNote: '复奏之章 4件套',
-          slots: { weapon: '辉光裂痕', top: '星息流转', bottom: '星息之光', earring: '日月轮转', ring: '星河回澜' }
         },
         {
           id: 'mid4',
@@ -1412,13 +1223,6 @@ window.AP_DATA = (function () {
           slots: { weapon: '峰折川断', top: '青霄决意', bottom: '青霄奏鸣', earring: '幽月印', ring: '寒日照' }
         },
         {
-          id: 'guide_1',
-          label: '社区攻略 · 佩佩队（复奏2+隙间2）',
-          source: '社区 · 臧贺Lunmta 公测 1.0',
-          setNote: '迅霆断岳 + 复奏2件 + 隙间2件',
-          slots: { weapon: '迅霆断岳', top: '星息流转', bottom: '星息之光', earring: '幽月印', ring: '寒日照' }
-        },
-        {
           id: 'mid4',
           label: '中期过渡（紫色）',
           source: '紫装过渡',
@@ -1437,10 +1241,10 @@ window.AP_DATA = (function () {
   const DUNGEON_MAP = Object.fromEntries(DUNGEONS.map((d) => [d.id, d]));
   const CHAR_MAP = Object.fromEntries(CHARACTERS.map((c) => [c.id, c]));
 
-  // 预计算：每件装备被哪些角色推荐（区分官方推荐 & 攻略推荐 & 4★过渡）
+  // 预计算：每件装备被哪些角色推荐（区分官方推荐 & 4★过渡）
   const EQUIP_USAGE = {};
   EQUIPMENTS.forEach((e) => {
-    EQUIP_USAGE[e.id] = { official: [], guide: [], mid4: [], allChars: [] };
+    EQUIP_USAGE[e.id] = { official: [], mid4: [], allChars: [] };
   });
 
   CHARACTERS.forEach((ch) => {
@@ -1453,10 +1257,6 @@ window.AP_DATA = (function () {
           EQUIP_USAGE[eqId].official.push(entry);
         } else if (b.id === 'mid4') {
           EQUIP_USAGE[eqId].mid4.push(entry);
-        } else {
-          if (!EQUIP_USAGE[eqId].guide.some((x) => x.charId === ch.id && x.buildId === b.id)) {
-            EQUIP_USAGE[eqId].guide.push(entry);
-          }
         }
         if (!seen.has(eqId)) {
           seen.add(eqId);

@@ -9,18 +9,18 @@ window.AP_STORE = (function () {
   const IDB_NAME = 'ap_equip_planner_fs_v1';
   const IDB_STORE = 'handles';
   const IDB_KEY = 'saveFile';
+  const CURRENT_VERSION = 2;
 
   function createDefaultState() {
     return {
-      version: 1,
+      version: CURRENT_VERSION,
       theme: 'light', // 'light' | 'dark'
       difficulty: 'lv80', // 'lv80' | 'lv70'
       activeTab: 'planner', // 'planner' | 'compare' | 'characters' | 'archive'
       plannerSubTab: 'cover', // 'cover' | 'ranking'
       archiveSubTab: 'equip', // 'equip' | 'dungeon' | 'sets'
-      starMode: false, // 是否开启追星同名缺口权重模式
+      starMode: false, // 是否开启升星同名缺口权重模式
       boxOnlyByproduct: false, // 副产物是否仅显示我的Box角色
-      includeGuideInByproduct: true, // 副产物是否包含社区攻略配装角色
       include4StarInByproduct: false, // 副产物默认聚焦金色，可展开紫装
       showGraduatedInByproduct: false, // 副产物是否显示已毕业角色（显示时置灰，不计入推荐人数）
       boxChars: [], // 初始 Box 为空，按需自行勾选
@@ -42,6 +42,7 @@ window.AP_STORE = (function () {
   // 仅序列化“用户存档数据”（排除 tab 切换与主题，避免切换页面触发未备份提示）
   function getDataSnapshot(s) {
     return JSON.stringify({
+      version: s.version || CURRENT_VERSION,
       boxChars: s.boxChars || [],
       selectedChars: s.selectedChars || [],
       charState: s.charState || {},
@@ -50,7 +51,6 @@ window.AP_STORE = (function () {
       starMode: Boolean(s.starMode),
       difficulty: s.difficulty || 'lv80',
       boxOnlyByproduct: Boolean(s.boxOnlyByproduct),
-      includeGuideInByproduct: s.includeGuideInByproduct !== false,
       include4StarInByproduct: Boolean(s.include4StarInByproduct),
       showGraduatedInByproduct: Boolean(s.showGraduatedInByproduct)
     });
@@ -306,10 +306,13 @@ window.AP_STORE = (function () {
     syncInfo.fileName = savedHandle.name || '本地存档.json';
     try {
       const perm = await savedHandle.queryPermission({ mode: 'readwrite' });
+      let diskNeedsUpgrade = false;
       if (perm === 'granted') {
-        // 已持有权限时立即探测文件是否仍存在
+        // 已持有权限时立即探测文件是否仍存在，并检查是否需要从旧版 JSON 升级
         try {
-          await savedHandle.getFile();
+          const file = await savedHandle.getFile();
+          const text = (await file.text()).trim();
+          diskNeedsUpgrade = needsFileUpgrade(text);
         } catch (fileErr) {
           if (fileErr && fileErr.name === 'NotFoundError') {
             await handleMissingBoundFile(savedHandle.name);
@@ -321,8 +324,8 @@ window.AP_STORE = (function () {
       syncInfo.status = perm === 'granted' ? 'synced' : 'need-permission';
       syncInfo.lastError = '';
       notifySync();
-      if (perm === 'granted' && isDirty()) {
-        scheduleAutoSync();
+      if (perm === 'granted' && (isDirty() || diskNeedsUpgrade)) {
+        writeStateToHandle(savedHandle);
       }
     } catch (e) {
       syncInfo.permission = 'prompt';
@@ -372,8 +375,10 @@ window.AP_STORE = (function () {
 
     const file = await handle.getFile();
     const text = (await file.text()).trim();
+    let migrated = false;
     if (text) {
-      importJSON(text, { skipAutoSync: true });
+      const imp = importJSON(text, { skipAutoSync: true });
+      migrated = Boolean(imp && imp.migrated);
     }
 
     let perm = 'prompt';
@@ -391,12 +396,14 @@ window.AP_STORE = (function () {
     syncInfo.lastError = '';
     await idbSetHandle(handle);
 
-    if (!text && perm === 'granted') {
+    if ((!text || migrated) && perm === 'granted') {
       await writeStateToHandle(handle);
-    } else {
+    } else if (!migrated) {
       markBackedUp('file-sync');
+    } else {
+      notifySync();
     }
-    return { status: getSyncStatus(), loadedFromFile: Boolean(text) };
+    return { status: getSyncStatus(), loadedFromFile: Boolean(text), migrated };
   }
 
   async function reauthorizeLocalFile() {
@@ -429,24 +436,31 @@ window.AP_STORE = (function () {
       try {
         const parsed = JSON.parse(fileText);
         if (parsed && typeof parsed === 'object' && hasUserData(parsed)) {
-          importJSON(fileText, { skipAutoSync: true });
-          syncInfo.status = 'synced';
-          markBackedUp('file-sync');
-          return { action: 'restored', status: getSyncStatus() };
+          const imp = importJSON(fileText, { skipAutoSync: true });
+          const migrated = Boolean(imp && imp.migrated);
+          if (migrated) {
+            const ok = await writeStateToHandle(fileHandle);
+            if (!ok) throw new Error(syncInfo.lastError || '写入本地文件失败');
+          } else {
+            syncInfo.status = 'synced';
+            markBackedUp('file-sync');
+          }
+          return { action: 'restored', migrated, status: getSyncStatus() };
         }
       } catch (e) {
         // 解析失败则继续按常规同步
       }
     }
 
-    if (isDirty()) {
+    const diskNeedsUpgrade = needsFileUpgrade(fileText);
+    if (isDirty() || diskNeedsUpgrade) {
       const ok = await writeStateToHandle(fileHandle);
       if (!ok) throw new Error(syncInfo.lastError || '写入本地文件失败');
-      return { action: 'written', status: getSyncStatus() };
+      return { action: 'written', migrated: diskNeedsUpgrade, status: getSyncStatus() };
     }
     syncInfo.status = 'synced';
     notifySync();
-    return { action: 'ready', status: getSyncStatus() };
+    return { action: 'ready', migrated: false, status: getSyncStatus() };
   }
 
   async function loadFromBoundFile() {
@@ -468,13 +482,19 @@ window.AP_STORE = (function () {
       throw err;
     }
     if (!text) throw new Error('本地存档文件为空');
-    importJSON(text, { skipAutoSync: true });
+    const imp = importJSON(text, { skipAutoSync: true });
+    const migrated = Boolean(imp && imp.migrated);
     const rwPerm = await fileHandle.queryPermission({ mode: 'readwrite' });
     syncInfo.permission = rwPerm === 'granted' ? 'granted' : 'prompt';
-    syncInfo.status = rwPerm === 'granted' ? 'synced' : 'need-permission';
     syncInfo.lastError = '';
-    markBackedUp('file-sync');
-    return getSyncStatus();
+    if (migrated && rwPerm === 'granted') {
+      await writeStateToHandle(fileHandle);
+    } else {
+      syncInfo.status = rwPerm === 'granted' ? 'synced' : 'need-permission';
+      if (!migrated) markBackedUp('file-sync');
+      else notifySync();
+    }
+    return Object.assign(getSyncStatus(), { migrated });
   }
 
   async function syncNowToBoundFile() {
@@ -526,12 +546,103 @@ window.AP_STORE = (function () {
     return state.charState[charId];
   }
 
+  function getBaseSlotEquip(charId, buildId, slot) {
+    const D = window.AP_DATA;
+    const ch = D && D.CHAR_MAP && D.CHAR_MAP[charId];
+    if (!ch || !ch.builds || !ch.builds.length) return null;
+    const baseBuild = ch.builds.find((b) => b.id === (buildId || 'official')) || ch.builds[0];
+    return (baseBuild && baseBuild.slots && baseBuild.slots[slot]) || null;
+  }
+
+  function normalizeLoadedState(parsed) {
+    let migrated = false;
+    const merged = Object.assign(createDefaultState(), parsed);
+    if (parsed.version !== CURRENT_VERSION) {
+      migrated = true;
+    }
+    merged.version = CURRENT_VERSION;
+
+    if (Object.prototype.hasOwnProperty.call(parsed, 'includeGuideInByproduct')) {
+      migrated = true;
+    }
+    delete merged.includeGuideInByproduct;
+
+    if (!merged.charState || typeof merged.charState !== 'object') {
+      merged.charState = {};
+      migrated = true;
+    } else {
+      const D = window.AP_DATA;
+      const slots = ['weapon', 'top', 'bottom', 'earring', 'ring'];
+      Object.entries(merged.charState).forEach(([charId, cs]) => {
+        if (!cs || typeof cs !== 'object') return;
+        const ch = D && D.CHAR_MAP && D.CHAR_MAP[charId];
+        const validBuildIds = ch && ch.builds ? ch.builds.map((b) => b.id) : ['official', 'mid4'];
+        if (!cs.buildId || !validBuildIds.includes(cs.buildId)) {
+          cs.buildId = 'official';
+          migrated = true;
+        }
+        if (!cs.customSlots || typeof cs.customSlots !== 'object') {
+          cs.customSlots = {};
+          migrated = true;
+        } else {
+          Object.keys(cs.customSlots).forEach((slot) => {
+            if (cs.customSlots[slot] === getBaseSlotEquip(charId, cs.buildId, slot)) {
+              delete cs.customSlots[slot];
+              migrated = true;
+            }
+          });
+        }
+        if (!cs.owned || typeof cs.owned !== 'object') {
+          cs.owned = { weapon: false, top: false, bottom: false, earring: false, ring: false };
+          migrated = true;
+        } else {
+          slots.forEach((slot) => {
+            if (typeof cs.owned[slot] !== 'boolean') {
+              cs.owned[slot] = Boolean(cs.owned[slot]);
+              migrated = true;
+            }
+          });
+        }
+        if (!cs.stars || typeof cs.stars !== 'object') {
+          cs.stars = {};
+          migrated = true;
+        }
+        slots.forEach((slot) => {
+          if (!cs.stars[slot] || typeof cs.stars[slot] !== 'object') {
+            cs.stars[slot] = { cur: cs.owned[slot] ? 0 : -1, target: 0 };
+            migrated = true;
+          }
+        });
+      });
+    }
+    return { state: merged, migrated };
+  }
+
+  function needsFileUpgrade(rawText) {
+    if (!rawText) return false;
+    try {
+      const parsed = JSON.parse(rawText);
+      if (!parsed || typeof parsed !== 'object') return false;
+      return normalizeLoadedState(parsed).migrated;
+    } catch (e) {
+      return false;
+    }
+  }
+
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return createDefaultState();
       const parsed = JSON.parse(raw);
-      return Object.assign(createDefaultState(), parsed);
+      const res = normalizeLoadedState(parsed);
+      if (res.migrated) {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(res.state));
+        } catch (e) {
+          // ignore quota/private mode errors
+        }
+      }
+      return res.state;
     } catch (e) {
       return createDefaultState();
     }
@@ -604,8 +715,15 @@ window.AP_STORE = (function () {
 
   function setCustomSlot(charId, slot, eqId) {
     const cs = ensureCharState(charId);
-    cs.customSlots[slot] = eqId;
+    const baseEqId = getBaseSlotEquip(charId, cs.buildId, slot);
+    const isCustom = eqId !== baseEqId;
+    if (!isCustom) {
+      delete cs.customSlots[slot];
+    } else {
+      cs.customSlots[slot] = eqId;
+    }
     notify();
+    return isCustom;
   }
 
   function clearCustomSlot(charId, slot) {
@@ -684,9 +802,10 @@ window.AP_STORE = (function () {
   function importJSON(jsonText, opts) {
     const parsed = JSON.parse(jsonText);
     if (!parsed || typeof parsed !== 'object') throw new Error('无效的 JSON 数据');
-    state = Object.assign(createDefaultState(), parsed);
+    const res = normalizeLoadedState(parsed);
+    state = res.state;
     notify(opts);
-    return true;
+    return { ok: true, migrated: res.migrated };
   }
 
   function resetProgressOnly() {

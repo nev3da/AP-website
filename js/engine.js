@@ -26,7 +26,7 @@ window.AP_ENGINE = (function () {
   }
 
   /**
-   * 计算某部位在当前模式下的剩余需求件数（普通模式 0 或 1；追星模式按同名消耗表计算）
+   * 计算某部位在当前模式下的剩余需求件数（普通模式 0 或 1；升星模式按同名消耗表计算）
    */
   function getSlotCopiesNeeded(charState, slot, starMode) {
     if (!charState) return 1;
@@ -159,8 +159,8 @@ window.AP_ENGINE = (function () {
   /**
    * 获取某件装备的所有角色推荐用途（可标注是否属于我的 Box）
    */
-  function getEquipUsageWithBox(eqId, boxSet, includeGuide) {
-    const u = D.EQUIP_USAGE[eqId] || { official: [], guide: [], mid4: [] };
+  function getEquipUsageWithBox(eqId, boxSet) {
+    const u = D.EQUIP_USAGE[eqId] || { official: [], mid4: [] };
     const map = new Map();
 
     u.official.forEach((entry) => {
@@ -170,32 +170,10 @@ window.AP_ENGINE = (function () {
         rarity: entry.rarity,
         inBox: boxSet.has(entry.charId),
         isOfficial: true,
-        isGuide: false,
         isMid4: false,
         tags: ['官方']
       });
     });
-
-    if (includeGuide) {
-      u.guide.forEach((entry) => {
-        if (!map.has(entry.charId)) {
-          map.set(entry.charId, {
-            charId: entry.charId,
-            charName: entry.charName,
-            rarity: entry.rarity,
-            inBox: boxSet.has(entry.charId),
-            isOfficial: false,
-            isGuide: true,
-            isMid4: false,
-            tags: ['社区']
-          });
-        } else {
-          const existing = map.get(entry.charId);
-          existing.isGuide = true;
-          if (!existing.tags.includes('社区')) existing.tags.push('社区');
-        }
-      });
-    }
 
     // 紫色装备展示过渡推荐角色
     if (D.EQUIP_MAP[eqId] && D.EQUIP_MAP[eqId].rarity === 4) {
@@ -207,7 +185,6 @@ window.AP_ENGINE = (function () {
             rarity: entry.rarity,
             inBox: boxSet.has(entry.charId),
             isOfficial: false,
-            isGuide: false,
             isMid4: true,
             tags: ['紫装过渡']
           });
@@ -240,7 +217,6 @@ window.AP_ENGINE = (function () {
     const options = Object.assign(
       {
         starMode: false,
-        includeGuide: true,
         include4StarByproduct: false,
         boxOnlyByproduct: false,
         showGraduatedByproduct: false,
@@ -285,7 +261,7 @@ window.AP_ENGINE = (function () {
       } else {
         // 副产物处理
         if (eq.rarity === 4 && !options.include4StarByproduct) return;
-        let allUsers = getEquipUsageWithBox(eqId, boxSet, options.includeGuide).map((u) => ({
+        let allUsers = getEquipUsageWithBox(eqId, boxSet).map((u) => ({
           ...u,
           isGraduated: isCharSlotGraduated(u.charId, eqId, options.charState, options.starMode)
         }));
@@ -492,7 +468,6 @@ window.AP_ENGINE = (function () {
     const difficulty = state.difficulty || 'lv80';
     const opts = {
       starMode: Boolean(state.starMode),
-      includeGuide: state.includeGuideInByproduct !== false,
       include4StarByproduct: Boolean(state.include4StarInByproduct),
       boxOnlyByproduct: Boolean(state.boxOnlyByproduct),
       showGraduatedByproduct: Boolean(state.showGraduatedInByproduct),
@@ -590,7 +565,6 @@ window.AP_ENGINE = (function () {
     const difficulty = state.difficulty || 'lv80';
     const opts = {
       starMode: Boolean(state.starMode),
-      includeGuide: state.includeGuideInByproduct !== false,
       include4StarByproduct: Boolean(state.include4StarInByproduct),
       boxOnlyByproduct: Boolean(state.boxOnlyByproduct),
       showGraduatedByproduct: Boolean(state.showGraduatedInByproduct),
@@ -600,7 +574,7 @@ window.AP_ENGINE = (function () {
     const validIds = (itemIds || []).filter((id) => Boolean(D.EQUIP_MAP[id]));
     const targetItemsMap = {};
     validIds.forEach((eqId) => {
-      const users = getEquipUsageWithBox(eqId, boxSet, opts.includeGuide);
+      const users = getEquipUsageWithBox(eqId, boxSet);
       targetItemsMap[eqId] = {
         eqId,
         eq: D.EQUIP_MAP[eqId],

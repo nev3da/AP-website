@@ -1508,6 +1508,29 @@ a {
   align-self: flex-start;
 }
 
+.char-owned-btn {
+  cursor: pointer;
+  transition: background 0.14s, border-color 0.14s, color 0.14s, transform 0.1s;
+}
+
+.char-owned-btn:hover {
+  border-color: var(--focus);
+  color: var(--ink);
+  background: var(--surface);
+}
+
+.char-owned-btn.chip-ok:hover {
+  border-color: var(--ok);
+  color: var(--ok);
+  background: var(--ok-bg);
+  filter: brightness(0.96);
+}
+
+.char-owned-btn:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
 .char-avatar {
   position: relative;
   width: 54px;
@@ -1760,6 +1783,16 @@ a {
   height: 40px;
 }
 
+.eq-icon-sm {
+  width: 30px;
+  height: 30px;
+  padding: 2px;
+}
+
+.eq-icon-sm .eq-icon-fallback {
+  font-size: 12px;
+}
+
 .eq-icon-img {
   width: 100%;
   height: 100%;
@@ -1875,6 +1908,55 @@ a {
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.progress-modal-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.progress-modal-build {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 220px;
+}
+
+.progress-modal-build .build-select {
+  height: 30px;
+}
+
+.progress-slot-row {
+  padding: 9px 12px;
+  gap: 10px;
+}
+
+.progress-slot-info {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.progress-slot-name-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
+}
+
+.progress-modal-ft {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
 }
 
 .save-sync-card code {
