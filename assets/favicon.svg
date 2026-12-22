@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#143673"/>
+      <stop offset="52%" stop-color="#1f63b8"/>
+      <stop offset="100%" stop-color="#38a0e6"/>
+    </linearGradient>
+    <radialGradient id="glowGrad" cx="50%" cy="46%" r="52%">
+      <stop offset="0%" stop-color="#8de2ff" stop-opacity="0.34"/>
+      <stop offset="65%" stop-color="#2c8cd6" stop-opacity="0.06"/>
+      <stop offset="100%" stop-color="#0b1f47" stop-opacity="0.22"/>
+    </radialGradient>
+    <linearGradient id="goldRing" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fff0b3"/>
+      <stop offset="50%" stop-color="#f5bd42"/>
+      <stop offset="100%" stop-color="#c98617"/>
+    </linearGradient>
+    <linearGradient id="starGrad" x1="20%" y1="10%" x2="85%" y2="92%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="48%" stop-color="#fff2c2"/>
+      <stop offset="100%" stop-color="#f7be38"/>
+    </linearGradient>
+  </defs>
+
+  <!-- 圆角深空蓝底板 -->
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#bgGrad)"/>
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#glowGrad)"/>
+  <rect x="24" y="24" width="464" height="464" rx="104" fill="none" stroke="url(#goldRing)" stroke-opacity="0.45" stroke-width="5"/>
+
+  <!-- 星盘金环与四向刻度 -->
+  <circle cx="256" cy="256" r="154" fill="none" stroke="url(#goldRing)" stroke-width="8" stroke-opacity="0.88"/>
+  <circle cx="256" cy="256" r="126" fill="none" stroke="#d8f2ff" stroke-width="2.5" stroke-opacity="0.35" stroke-dasharray="10 10"/>
+
+  <!-- 对角装饰菱形星芒 -->
+  <g fill="#ffdf80" opacity="0.85">
+    <path d="M132 132 L144 120 L156 132 L144 144 Z"/>
+    <path d="M368 380 L380 368 L392 380 L380 392 Z"/>
+    <circle cx="378" cy="136" r="7" fill="#fff4cc"/>
+    <circle cx="134" cy="376" r="6" fill="#fff4cc"/>
+  </g>
+
+  <!-- 核心四芒星 ✦ -->
+  <path
+    d="M256 76
+       C266 178 334 246 436 256
+       C334 266 266 334 256 436
+       C246 334 178 266 76 256
+       C178 246 246 178 256 76 Z"
+    fill="url(#starGrad)"
+  />
+
+  <!-- 中心菱形核光 -->
+  <path d="M256 210 L292 256 L256 302 L220 256 Z" fill="#1e62b5" fill-opacity="0.22"/>
+  <path d="M256 226 L278 256 L256 286 L234 256 Z" fill="#ffffff" fill-opacity="0.95"/>
+</svg>

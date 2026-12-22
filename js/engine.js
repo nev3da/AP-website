@@ -223,11 +223,29 @@ window.AP_ENGINE = (function () {
   }
 
   /**
+   * 判断某角色对指定装备所在部位是否已毕业（当前模式下不再需要刷取）
+   */
+  function isCharSlotGraduated(charId, eqId, charStateMap, starMode) {
+    const cs = charStateMap && charStateMap[charId];
+    if (!cs) return false;
+    const eq = D.EQUIP_MAP[eqId];
+    if (!eq) return false;
+    return getSlotCopiesNeeded(cs, eq.slot, Boolean(starMode)) <= 0;
+  }
+
+  /**
    * 评估单个副本对当前目标清单的命中统计与副产物角色透视
    */
   function evaluateDungeon(dungeon, targetItemsMap, difficulty, boxSet, opts) {
     const options = Object.assign(
-      { starMode: false, includeGuide: true, include4StarByproduct: false, boxOnlyByproduct: false },
+      {
+        starMode: false,
+        includeGuide: true,
+        include4StarByproduct: false,
+        boxOnlyByproduct: false,
+        showGraduatedByproduct: false,
+        charState: null
+      },
       opts
     );
 
@@ -267,13 +285,28 @@ window.AP_ENGINE = (function () {
       } else {
         // 副产物处理
         if (eq.rarity === 4 && !options.include4StarByproduct) return;
-        let users = getEquipUsageWithBox(eqId, boxSet, options.includeGuide);
+        let allUsers = getEquipUsageWithBox(eqId, boxSet, options.includeGuide).map((u) => ({
+          ...u,
+          isGraduated: isCharSlotGraduated(u.charId, eqId, options.charState, options.starMode)
+        }));
         if (options.boxOnlyByproduct) {
-          users = users.filter((u) => u.inBox);
+          allUsers = allUsers.filter((u) => u.inBox);
         }
-        const boxUsers = users.filter((u) => u.inBox);
-        boxUsers.forEach((u) => boxByproductCharSet.add(u.charId));
-        users.forEach((u) => allByproductCharSet.add(u.charId));
+
+        // 已毕业角色始终不计入“顺带 Box 角色”人数与副本副产物加分
+        const activeBoxUsers = allUsers.filter((u) => u.inBox && !u.isGraduated);
+        activeBoxUsers.forEach((u) => boxByproductCharSet.add(u.charId));
+        allUsers.filter((u) => !u.isGraduated).forEach((u) => allByproductCharSet.add(u.charId));
+
+        const graduatedCount = allUsers.filter((u) => u.isGraduated).length;
+        let users = options.showGraduatedByproduct
+          ? allUsers.slice().sort((a, b) => {
+              if (a.isGraduated !== b.isGraduated) return a.isGraduated ? 1 : -1;
+              if (a.inBox !== b.inBox) return a.inBox ? -1 : 1;
+              if (a.isOfficial !== b.isOfficial) return a.isOfficial ? -1 : 1;
+              return b.rarity - a.rarity;
+            })
+          : allUsers.filter((u) => !u.isGraduated);
 
         if (users.length > 0 || !options.boxOnlyByproduct) {
           byproducts.push({
@@ -281,7 +314,8 @@ window.AP_ENGINE = (function () {
             eq,
             prob,
             users,
-            boxUserCount: boxUsers.length
+            boxUserCount: activeBoxUsers.length,
+            hiddenGraduatedCount: options.showGraduatedByproduct ? 0 : graduatedCount
           });
         }
       }
@@ -460,7 +494,9 @@ window.AP_ENGINE = (function () {
       starMode: Boolean(state.starMode),
       includeGuide: state.includeGuideInByproduct !== false,
       include4StarByproduct: Boolean(state.include4StarInByproduct),
-      boxOnlyByproduct: Boolean(state.boxOnlyByproduct)
+      boxOnlyByproduct: Boolean(state.boxOnlyByproduct),
+      showGraduatedByproduct: Boolean(state.showGraduatedInByproduct),
+      charState: state.charState || {}
     };
 
     const allTargetIds = demand.itemList.map((x) => x.eqId);
@@ -553,10 +589,12 @@ window.AP_ENGINE = (function () {
     const boxSet = new Set(state.boxChars || []);
     const difficulty = state.difficulty || 'lv80';
     const opts = {
-      starMode: false,
+      starMode: Boolean(state.starMode),
       includeGuide: state.includeGuideInByproduct !== false,
       include4StarByproduct: Boolean(state.include4StarInByproduct),
-      boxOnlyByproduct: Boolean(state.boxOnlyByproduct)
+      boxOnlyByproduct: Boolean(state.boxOnlyByproduct),
+      showGraduatedByproduct: Boolean(state.showGraduatedInByproduct),
+      charState: state.charState || {}
     };
 
     const validIds = (itemIds || []).filter((id) => Boolean(D.EQUIP_MAP[id]));

@@ -7,7 +7,7 @@
 window.AP_DATA = (function () {
   const META = {
     gameTitle: '蓝色星原：旅谣',
-    siteTitle: '星原装备刷取规划器',
+    siteTitle: '蓝色星原装备刷取规划器',
     siteSubtitle: 'Azur Promilia · Equipment Farming & Filter Archive',
     version: 'VOL. 1.0.0.30',
     launchDate: '2026-11-26',

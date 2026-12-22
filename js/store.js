@@ -22,6 +22,7 @@ window.AP_STORE = (function () {
       boxOnlyByproduct: false, // 副产物是否仅显示我的Box角色
       includeGuideInByproduct: true, // 副产物是否包含社区攻略配装角色
       include4StarInByproduct: false, // 副产物默认聚焦金色，可展开紫装
+      showGraduatedInByproduct: false, // 副产物是否显示已毕业角色（显示时置灰，不计入推荐人数）
       boxChars: [], // 初始 Box 为空，按需自行勾选
       selectedChars: [], // 初始待刷清单为空
       // 每个角色的配装选择、已毕业部位、自定义替换、当前/目标星级
@@ -50,7 +51,8 @@ window.AP_STORE = (function () {
       difficulty: s.difficulty || 'lv80',
       boxOnlyByproduct: Boolean(s.boxOnlyByproduct),
       includeGuideInByproduct: s.includeGuideInByproduct !== false,
-      include4StarInByproduct: Boolean(s.include4StarInByproduct)
+      include4StarInByproduct: Boolean(s.include4StarInByproduct),
+      showGraduatedInByproduct: Boolean(s.showGraduatedInByproduct)
     });
   }
 

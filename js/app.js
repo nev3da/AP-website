@@ -1,5 +1,5 @@
 /**
- * 《蓝色星原：旅谣》星原装备刷取规划器 - UI 渲染与交互控制器
+ * 《蓝色星原：旅谣》蓝色星原装备刷取规划器 - UI 渲染与交互控制器
  */
 
 (function () {
@@ -240,12 +240,16 @@
                 bp.users.length > 0
                   ? bp.users
                       .slice(0, 6)
-                      .map(
-                        (u) =>
-                          `<button type="button" class="user-pill ${u.inBox ? 'in-box' : ''}" data-action="inspect-char" data-char="${esc(u.charId)}" title="${u.inBox ? '★ 我的Box · ' : ''}${u.tags.join('/')}">${u.inBox ? '★' : ''}${esc(u.charName)}${!u.isOfficial && u.isGuide ? '<small>·社区</small>' : ''}</button>`
-                      )
+                      .map((u) => {
+                        const cls = u.isGraduated ? 'user-pill graduated' : `user-pill ${u.inBox ? 'in-box' : ''}`;
+                        const tip = `${u.inBox ? '★ 我的Box · ' : ''}${u.tags.join('/')}${u.isGraduated ? ' · 该部位已毕业' : ''}`;
+                        const suffix = `${!u.isOfficial && u.isGuide ? '<small>·社区</small>' : ''}${u.isGraduated ? '<small>·已毕业</small>' : ''}`;
+                        return `<button type="button" class="${cls}" data-action="inspect-char" data-char="${esc(u.charId)}" title="${esc(tip)}">${u.inBox ? '★' : ''}${esc(u.charName)}${suffix}</button>`;
+                      })
                       .join('')
-                  : `<span class="search-item-meta">暂无推荐角色</span>`;
+                  : bp.hiddenGraduatedCount > 0
+                    ? `<span class="search-item-meta">推荐角色均已毕业</span>`
+                    : `<span class="search-item-meta">暂无推荐角色</span>`;
               return `
                 <div class="byproduct-row ${hasBox ? 'has-box' : ''}">
                   <div>
@@ -717,6 +721,10 @@
             <input type="checkbox" ${state.include4StarInByproduct ? 'checked' : ''} data-action="toggle-field" data-field="include4StarInByproduct" />
             <span>展开紫装副产物</span>
           </label>
+          <label class="toggle-chip ${state.showGraduatedInByproduct ? 'active' : ''}">
+            <input type="checkbox" ${state.showGraduatedInByproduct ? 'checked' : ''} data-action="toggle-field" data-field="showGraduatedInByproduct" />
+            <span>副产物显示已毕业</span>
+          </label>
         </div>
       </div>
 
@@ -882,6 +890,10 @@
           <label class="toggle-chip ${state.include4StarInByproduct ? 'active' : ''}">
             <input type="checkbox" ${state.include4StarInByproduct ? 'checked' : ''} data-action="toggle-field" data-field="include4StarInByproduct" />
             <span>展开紫装副产物</span>
+          </label>
+          <label class="toggle-chip ${state.showGraduatedInByproduct ? 'active' : ''}">
+            <input type="checkbox" ${state.showGraduatedInByproduct ? 'checked' : ''} data-action="toggle-field" data-field="showGraduatedInByproduct" />
+            <span>副产物显示已毕业</span>
           </label>
         </div>
       </div>

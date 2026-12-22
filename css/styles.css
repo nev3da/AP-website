@@ -1,5 +1,5 @@
 /* ==========================================================================
-   星原装备档案 - 纸质资料馆美学主题（灵感参考 promilia.wiki）
+   蓝色星原装备档案 - 纸质资料馆美学主题（灵感参考 promilia.wiki）
    支持浅色默认（暖米白纸感）与深色模式切换
    ========================================================================== */
 
@@ -1355,6 +1355,18 @@ a {
   border-color: var(--mark-gold);
   color: #fff;
   font-weight: 600;
+}
+
+.user-pill.graduated {
+  background: transparent;
+  border: 1px dashed var(--line-strong);
+  color: var(--muted);
+  opacity: 0.62;
+  font-weight: 400;
+}
+
+.user-pill.graduated:hover {
+  opacity: 0.88;
 }
 
 /* 双轨协同布局 */
