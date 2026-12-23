@@ -9,7 +9,7 @@ window.AP_STORE = (function () {
   const IDB_NAME = 'ap_equip_planner_fs_v1';
   const IDB_STORE = 'handles';
   const IDB_KEY = 'saveFile';
-  const CURRENT_VERSION = 2;
+  const CURRENT_VERSION = 4;
 
   function createDefaultState() {
     return {
@@ -19,18 +19,16 @@ window.AP_STORE = (function () {
       activeTab: 'planner', // 'planner' | 'compare' | 'characters' | 'archive'
       plannerSubTab: 'cover', // 'cover' | 'ranking'
       archiveSubTab: 'equip', // 'equip' | 'dungeon' | 'sets'
-      starMode: false, // 是否开启升星同名缺口权重模式
       boxOnlyByproduct: false, // 副产物是否仅显示我的Box角色
       include4StarInByproduct: false, // 副产物默认聚焦金色，可展开紫装
       showGraduatedInByproduct: false, // 副产物是否显示已毕业角色（显示时置灰，不计入推荐人数）
       boxChars: [], // 初始 Box 为空，按需自行勾选
       selectedChars: [], // 初始待刷清单为空
-      // 每个角色的配装选择、已毕业部位、自定义替换、当前/目标星级
+      // 每个角色的配装选择、自定义替换和已毕业装备（切换配装时保留）
       // charState[charId] = {
       //   buildId: 'official',
       //   customSlots: { weapon?: eqId, ... },
-      //   owned: { weapon: false, top: false, bottom: false, earring: false, ring: false },
-      //   stars: { weapon: { cur: 0, target: 0 }, ... } // cur=-1 代表未拥有本体，0~6 为当前星级
+      //   graduatedEquips: []
       // }
       charState: {},
       // 单目标比对工作台的当前选择（初始为空）
@@ -48,7 +46,6 @@ window.AP_STORE = (function () {
       charState: s.charState || {},
       compareItems: s.compareItems || [],
       compareCharId: s.compareCharId || '',
-      starMode: Boolean(s.starMode),
       difficulty: s.difficulty || 'lv80',
       boxOnlyByproduct: Boolean(s.boxOnlyByproduct),
       include4StarInByproduct: Boolean(s.include4StarInByproduct),
@@ -85,8 +82,10 @@ window.AP_STORE = (function () {
     }
   }
 
+  let localSaveError = '';
   let state = loadState();
   let backupMeta = loadBackupMeta();
+  window.AP_SAVE_MIGRATION?.migrateBackupMeta(backupMeta);
   const listeners = new Set();
   const syncListeners = new Set();
 
@@ -102,8 +101,7 @@ window.AP_STORE = (function () {
 
   let fileHandle = null;
   let autoWriteTimer = null;
-  let isWritingFile = false;
-  let pendingWriteAfterCurrent = false;
+  let activeWrite = null;
 
   const syncInfo = {
     supported: fsSupported,
@@ -115,8 +113,9 @@ window.AP_STORE = (function () {
   };
 
   function isDirty() {
-    if (!hasUserData(state) && !backupMeta.lastSnapshot) return false;
-    return getDataSnapshot(state) !== backupMeta.lastSnapshot;
+    const snapshot = fileHandle ? backupMeta.fileSnapshot : backupMeta.lastSnapshot;
+    if (!hasUserData(state) && !snapshot) return false;
+    return getDataSnapshot(state) !== snapshot;
   }
 
   function getSyncStatus() {
@@ -127,6 +126,7 @@ window.AP_STORE = (function () {
       permission: syncInfo.permission,
       status: syncInfo.status,
       lastError: syncInfo.lastError,
+      localSaveError,
       dirty: isDirty(),
       hasData: hasUserData(state),
       lastBackupAt: backupMeta.lastBackupAt,
@@ -144,8 +144,9 @@ window.AP_STORE = (function () {
     return () => syncListeners.delete(fn);
   }
 
-  function markBackedUp(method) {
-    backupMeta.lastSnapshot = getDataSnapshot(state);
+  function markBackedUp(method, snapshot = getDataSnapshot(state)) {
+    if (method === 'file-sync') backupMeta.fileSnapshot = snapshot;
+    backupMeta.lastSnapshot = snapshot;
     backupMeta.lastBackupAt = Date.now();
     backupMeta.lastMethod = method || 'manual';
     saveBackupMeta();
@@ -224,36 +225,50 @@ window.AP_STORE = (function () {
     syncInfo.permission = 'none';
     syncInfo.status = 'unbound';
     syncInfo.lastError = `原本地存档文件「${nameLabel}」已被删除或移动，已自动解除绑定，请重新绑定保存`;
-    if (backupMeta.lastMethod === 'file-sync') {
-      backupMeta.lastSnapshot = '';
-      saveBackupMeta();
-    }
+    backupMeta.fileSnapshot = '';
+    if (backupMeta.lastMethod === 'file-sync') backupMeta.lastSnapshot = '';
+    saveBackupMeta();
     await idbClearHandle();
     notifySync();
     return syncInfo.lastError;
   }
 
   async function writeStateToHandle(handle) {
-    if (!handle) return false;
-    if (isWritingFile) {
-      pendingWriteAfterCurrent = true;
-      return true;
+    if (!handle || handle !== fileHandle) return false;
+    if (activeWrite) {
+      if (activeWrite.handle === handle) return activeWrite.promise;
+      await activeWrite.promise;
+      return writeStateToHandle(handle);
     }
-    isWritingFile = true;
+    const job = { handle, promise: null };
+    activeWrite = job;
+    job.promise = flushFile(handle).finally(() => {
+      if (activeWrite === job) activeWrite = null;
+    });
+    return job.promise;
+  }
+
+  async function flushFile(handle) {
     syncInfo.status = 'syncing';
     syncInfo.lastError = '';
     notifySync();
 
     try {
-      const writable = await handle.createWritable();
-      await writable.write(exportJSON());
-      await writable.close();
-      syncInfo.permission = 'granted';
-      syncInfo.status = 'synced';
-      syncInfo.lastError = '';
-      markBackedUp('file-sync');
+      // 快照与实际写出的内容必须属于同一时刻。写入期间的修改由下一轮补写。
+      do {
+        const json = exportJSON();
+        const snapshot = getDataSnapshot(state);
+        const writable = await handle.createWritable();
+        await writable.write(json);
+        await writable.close();
+        if (handle !== fileHandle) return false;
+        syncInfo.permission = 'granted';
+        syncInfo.status = getDataSnapshot(state) === snapshot ? 'synced' : 'syncing';
+        markBackedUp('file-sync', snapshot);
+      } while (handle === fileHandle && isDirty());
       return true;
     } catch (err) {
+      if (handle !== fileHandle) return false;
       if (err && err.name === 'NotFoundError') {
         await handleMissingBoundFile(handle.name);
         return false;
@@ -268,14 +283,6 @@ window.AP_STORE = (function () {
       }
       notifySync();
       return false;
-    } finally {
-      isWritingFile = false;
-      if (pendingWriteAfterCurrent) {
-        pendingWriteAfterCurrent = false;
-        if (fileHandle && syncInfo.permission === 'granted') {
-          writeStateToHandle(fileHandle);
-        }
-      }
     }
   }
 
@@ -291,43 +298,81 @@ window.AP_STORE = (function () {
     }, 350);
   }
 
+  // 启动和重新授权共用恢复流程。读盘完成前，禁止定时器回写浏览器数据。
+  async function readBoundSave(handle) {
+    syncInfo.permission = 'none';
+    try {
+      const file = await handle.getFile();
+      const text = (await file.text()).trim();
+      if (handle !== fileHandle) throw new Error('文件绑定已更改');
+      return text ? parseSave(text) : null;
+    } catch (err) {
+      if (handle !== fileHandle) throw err;
+      if (err.name === 'NotFoundError') {
+        throw new Error(await handleMissingBoundFile(handle.name));
+      }
+      syncInfo.status = 'error';
+      syncInfo.lastError = '文件读取或校验失败，已暂停自动写入。请检查存档后重新读取。';
+      notifySync();
+      throw new Error(syncInfo.lastError);
+    }
+  }
+
+  async function resumeFileSync(handle) {
+    const disk = await readBoundSave(handle);
+    if (handle !== fileHandle) throw new Error('文件绑定已更改');
+    const diskSnapshot = disk && getDataSnapshot(disk.state);
+    const localSnapshot = getDataSnapshot(state);
+    const restored = disk && !hasUserData(state) && (hasUserData(disk.state) ||
+      (localSnapshot === getDataSnapshot(createDefaultState()) && diskSnapshot !== localSnapshot));
+    if (restored) {
+      state = disk.state;
+      notify({ skipAutoSync: true });
+    } else if (disk && hasUserData(disk.state) && diskSnapshot !== localSnapshot &&
+               diskSnapshot !== backupMeta.fileSnapshot) {
+      // 无法确认哪一份较新时，保留双方数据，由用户选择读取文件或立即写入。
+      syncInfo.status = 'error';
+      syncInfo.lastError = '文件与浏览器存档不一致，已暂停自动写入。保留文件请选择「从本地文件重新读取」，保留浏览器数据请选择「立即写入一次」。';
+      notifySync();
+      throw new Error(syncInfo.lastError);
+    }
+
+    syncInfo.permission = 'granted';
+    syncInfo.lastError = '';
+    const migrated = Boolean(disk && disk.migrated);
+    const write = migrated || diskSnapshot !== getDataSnapshot(state);
+    if (write) {
+      const ok = await writeStateToHandle(handle);
+      if (!ok) throw new Error(syncInfo.lastError || '写入本地文件失败');
+    } else {
+      syncInfo.status = 'synced';
+      if (restored || backupMeta.fileSnapshot !== diskSnapshot) markBackedUp('file-sync', diskSnapshot);
+      else notifySync();
+    }
+    return { action: restored ? 'restored' : write ? 'written' : 'ready', migrated, status: getSyncStatus() };
+  }
+
   async function initFileSync() {
-    if (!fsSupported) {
-      notifySync();
-      return;
-    }
+    if (!fsSupported) return;
     const savedHandle = await idbGetHandle();
-    if (!savedHandle) {
-      notifySync();
-      return;
-    }
+    if (!savedHandle || fileHandle) return;
     fileHandle = savedHandle;
     syncInfo.bound = true;
     syncInfo.fileName = savedHandle.name || '本地存档.json';
+    let perm;
     try {
-      const perm = await savedHandle.queryPermission({ mode: 'readwrite' });
-      let diskNeedsUpgrade = false;
-      if (perm === 'granted') {
-        // 已持有权限时立即探测文件是否仍存在，并检查是否需要从旧版 JSON 升级
-        try {
-          const file = await savedHandle.getFile();
-          const text = (await file.text()).trim();
-          diskNeedsUpgrade = needsFileUpgrade(text);
-        } catch (fileErr) {
-          if (fileErr && fileErr.name === 'NotFoundError') {
-            await handleMissingBoundFile(savedHandle.name);
-            return;
-          }
-        }
-      }
-      syncInfo.permission = perm === 'granted' ? 'granted' : 'prompt';
-      syncInfo.status = perm === 'granted' ? 'synced' : 'need-permission';
-      syncInfo.lastError = '';
-      notifySync();
-      if (perm === 'granted' && (isDirty() || diskNeedsUpgrade)) {
-        writeStateToHandle(savedHandle);
-      }
+      perm = await savedHandle.queryPermission({ mode: 'readwrite' });
     } catch (e) {
+      perm = 'prompt';
+    }
+    if (fileHandle !== savedHandle) return;
+    if (perm === 'granted') {
+      try {
+        await resumeFileSync(savedHandle);
+      } catch (e) {
+        // 读写失败与冲突均已通过同步状态提示，禁止退回到直接覆盖。
+      }
+    } else {
       syncInfo.permission = 'prompt';
       syncInfo.status = 'need-permission';
       notifySync();
@@ -350,6 +395,8 @@ window.AP_STORE = (function () {
     fileHandle = handle;
     syncInfo.bound = true;
     syncInfo.fileName = handle.name || 'ap-gear-archive-save.json';
+    backupMeta.fileSnapshot = '';
+    saveBackupMeta();
     syncInfo.permission = 'granted';
     await idbSetHandle(handle);
     const ok = await writeStateToHandle(handle);
@@ -375,13 +422,8 @@ window.AP_STORE = (function () {
 
     const file = await handle.getFile();
     const text = (await file.text()).trim();
-    let migrated = false;
-    if (text) {
-      const imp = importJSON(text, { skipAutoSync: true });
-      migrated = Boolean(imp && imp.migrated);
-    }
-
-    let perm = 'prompt';
+    const disk = text ? parseSave(text) : null;
+    let perm;
     try {
       perm = await handle.requestPermission({ mode: 'readwrite' });
     } catch (e) {
@@ -391,120 +433,83 @@ window.AP_STORE = (function () {
     fileHandle = handle;
     syncInfo.bound = true;
     syncInfo.fileName = handle.name || '本地存档.json';
-    syncInfo.permission = perm === 'granted' ? 'granted' : 'prompt';
-    syncInfo.status = perm === 'granted' ? 'synced' : 'need-permission';
-    syncInfo.lastError = '';
+    const migrated = await applyBoundSave(handle, disk, perm);
     await idbSetHandle(handle);
+    return { status: getSyncStatus(), loadedFromFile: Boolean(disk), migrated };
+  }
 
-    if ((!text || migrated) && perm === 'granted') {
-      await writeStateToHandle(handle);
-    } else if (!migrated) {
-      markBackedUp('file-sync');
+  async function applyBoundSave(handle, disk, perm) {
+    const migrated = Boolean(disk && disk.migrated);
+    const canWrite = perm === 'granted';
+    syncInfo.permission = canWrite ? 'granted' : 'prompt';
+    syncInfo.status = canWrite ? 'synced' : 'need-permission';
+    syncInfo.lastError = '';
+    backupMeta.fileSnapshot = disk ? getDataSnapshot(disk.state) : '';
+    if (disk) {
+      localSaveError = '';
+      state = disk.state;
+      notify({ skipAutoSync: true });
+    }
+    if ((!disk || migrated) && canWrite) {
+      const ok = await writeStateToHandle(handle);
+      if (!ok) throw new Error(syncInfo.lastError || '写入本地文件失败');
+    } else if (disk && !migrated) {
+      markBackedUp('file-sync', backupMeta.fileSnapshot);
     } else {
+      saveBackupMeta();
       notifySync();
     }
-    return { status: getSyncStatus(), loadedFromFile: Boolean(text), migrated };
+    return migrated;
   }
 
   async function reauthorizeLocalFile() {
-    if (!fileHandle) throw new Error('尚未绑定本地存档文件');
-    const perm = await fileHandle.requestPermission({ mode: 'readwrite' });
+    const handle = fileHandle;
+    if (!handle) throw new Error('尚未绑定本地存档文件');
+    const perm = await handle.requestPermission({ mode: 'readwrite' });
+    if (fileHandle !== handle) throw new Error('文件绑定已更改');
     if (perm !== 'granted') {
       syncInfo.permission = 'prompt';
       syncInfo.status = 'need-permission';
       notifySync();
       throw new Error('未获得写入权限');
     }
-    syncInfo.permission = 'granted';
-    syncInfo.lastError = '';
-
-    // 立即验证磁盘上的原文件是否仍存在
-    let fileText = '';
-    try {
-      const file = await fileHandle.getFile();
-      fileText = (await file.text()).trim();
-    } catch (err) {
-      if (err && err.name === 'NotFoundError') {
-        const msg = await handleMissingBoundFile(fileHandle.name);
-        throw new Error(msg);
-      }
-      throw err;
-    }
-
-    // 安全保护：若当前浏览器数据为空（例如刚清理过缓存），而本地文件有存档，则自动恢复而不覆盖本地文件
-    if (!hasUserData(state) && fileText) {
-      try {
-        const parsed = JSON.parse(fileText);
-        if (parsed && typeof parsed === 'object' && hasUserData(parsed)) {
-          const imp = importJSON(fileText, { skipAutoSync: true });
-          const migrated = Boolean(imp && imp.migrated);
-          if (migrated) {
-            const ok = await writeStateToHandle(fileHandle);
-            if (!ok) throw new Error(syncInfo.lastError || '写入本地文件失败');
-          } else {
-            syncInfo.status = 'synced';
-            markBackedUp('file-sync');
-          }
-          return { action: 'restored', migrated, status: getSyncStatus() };
-        }
-      } catch (e) {
-        // 解析失败则继续按常规同步
-      }
-    }
-
-    const diskNeedsUpgrade = needsFileUpgrade(fileText);
-    if (isDirty() || diskNeedsUpgrade) {
-      const ok = await writeStateToHandle(fileHandle);
-      if (!ok) throw new Error(syncInfo.lastError || '写入本地文件失败');
-      return { action: 'written', migrated: diskNeedsUpgrade, status: getSyncStatus() };
-    }
-    syncInfo.status = 'synced';
-    notifySync();
-    return { action: 'ready', migrated: false, status: getSyncStatus() };
+    return resumeFileSync(handle);
   }
 
   async function loadFromBoundFile() {
-    if (!fileHandle) throw new Error('尚未绑定本地存档文件');
-    let perm = await fileHandle.queryPermission({ mode: 'read' });
+    const handle = fileHandle;
+    if (!handle) throw new Error('尚未绑定本地存档文件');
+    let perm = await handle.queryPermission({ mode: 'read' });
     if (perm !== 'granted') {
-      perm = await fileHandle.requestPermission({ mode: 'readwrite' });
+      perm = await handle.requestPermission({ mode: 'readwrite' });
     }
     if (perm !== 'granted') throw new Error('未获得文件读取权限');
-    let text = '';
-    try {
-      const file = await fileHandle.getFile();
-      text = (await file.text()).trim();
-    } catch (err) {
-      if (err && err.name === 'NotFoundError') {
-        const msg = await handleMissingBoundFile(fileHandle.name);
-        throw new Error(msg);
-      }
-      throw err;
+    const rwPerm = await handle.queryPermission({ mode: 'readwrite' });
+    if (activeWrite) await activeWrite.promise;
+    if (fileHandle !== handle) throw new Error('文件绑定已更改');
+    const disk = await readBoundSave(handle);
+    if (!disk) {
+      syncInfo.status = 'error';
+      syncInfo.lastError = '本地存档文件为空';
+      notifySync();
+      throw new Error(syncInfo.lastError);
     }
-    if (!text) throw new Error('本地存档文件为空');
-    const imp = importJSON(text, { skipAutoSync: true });
-    const migrated = Boolean(imp && imp.migrated);
-    const rwPerm = await fileHandle.queryPermission({ mode: 'readwrite' });
-    syncInfo.permission = rwPerm === 'granted' ? 'granted' : 'prompt';
-    syncInfo.lastError = '';
-    if (migrated && rwPerm === 'granted') {
-      await writeStateToHandle(fileHandle);
-    } else {
-      syncInfo.status = rwPerm === 'granted' ? 'synced' : 'need-permission';
-      if (!migrated) markBackedUp('file-sync');
-      else notifySync();
-    }
+    const migrated = await applyBoundSave(handle, disk, rwPerm);
     return Object.assign(getSyncStatus(), { migrated });
   }
 
   async function syncNowToBoundFile() {
-    if (!fileHandle) throw new Error('尚未绑定本地存档文件');
+    const handle = fileHandle;
+    if (!handle) throw new Error('尚未绑定本地存档文件');
     if (syncInfo.permission !== 'granted') {
-      const perm = await fileHandle.requestPermission({ mode: 'readwrite' });
+      const perm = await handle.requestPermission({ mode: 'readwrite' });
       if (perm !== 'granted') throw new Error('未获得写入权限');
+      if (fileHandle !== handle) throw new Error('文件绑定已更改');
+      // 手动解决冲突时允许选择浏览器版本，但仍需保护无效或无法读取的文件。
+      await readBoundSave(handle);
       syncInfo.permission = 'granted';
     }
-    const ok = await writeStateToHandle(fileHandle);
+    const ok = await writeStateToHandle(handle);
     if (!ok) throw new Error(syncInfo.lastError || '写入失败');
     return getSyncStatus();
   }
@@ -533,14 +538,7 @@ window.AP_STORE = (function () {
       state.charState[charId] = {
         buildId: 'official',
         customSlots: {},
-        owned: { weapon: false, top: false, bottom: false, earring: false, ring: false },
-        stars: {
-          weapon: { cur: -1, target: 0 },
-          top: { cur: -1, target: 0 },
-          bottom: { cur: -1, target: 0 },
-          earring: { cur: -1, target: 0 },
-          ring: { cur: -1, target: 0 }
-        }
+        graduatedEquips: []
       };
     }
     return state.charState[charId];
@@ -554,87 +552,94 @@ window.AP_STORE = (function () {
     return (baseBuild && baseBuild.slots && baseBuild.slots[slot]) || null;
   }
 
-  function normalizeLoadedState(parsed) {
-    let migrated = false;
-    const merged = Object.assign(createDefaultState(), parsed);
-    if (parsed.version !== CURRENT_VERSION) {
-      migrated = true;
-    }
-    merged.version = CURRENT_VERSION;
-
-    if (Object.prototype.hasOwnProperty.call(parsed, 'includeGuideInByproduct')) {
-      migrated = true;
-    }
-    delete merged.includeGuideInByproduct;
-
-    if (!merged.charState || typeof merged.charState !== 'object') {
-      merged.charState = {};
-      migrated = true;
-    } else {
-      const D = window.AP_DATA;
-      const slots = ['weapon', 'top', 'bottom', 'earring', 'ring'];
-      Object.entries(merged.charState).forEach(([charId, cs]) => {
-        if (!cs || typeof cs !== 'object') return;
-        const ch = D && D.CHAR_MAP && D.CHAR_MAP[charId];
-        const validBuildIds = ch && ch.builds ? ch.builds.map((b) => b.id) : ['official', 'mid4'];
-        if (!cs.buildId || !validBuildIds.includes(cs.buildId)) {
-          cs.buildId = 'official';
-          migrated = true;
-        }
-        if (!cs.customSlots || typeof cs.customSlots !== 'object') {
-          cs.customSlots = {};
-          migrated = true;
-        } else {
-          Object.keys(cs.customSlots).forEach((slot) => {
-            if (cs.customSlots[slot] === getBaseSlotEquip(charId, cs.buildId, slot)) {
-              delete cs.customSlots[slot];
-              migrated = true;
-            }
-          });
-        }
-        if (!cs.owned || typeof cs.owned !== 'object') {
-          cs.owned = { weapon: false, top: false, bottom: false, earring: false, ring: false };
-          migrated = true;
-        } else {
-          slots.forEach((slot) => {
-            if (typeof cs.owned[slot] !== 'boolean') {
-              cs.owned[slot] = Boolean(cs.owned[slot]);
-              migrated = true;
-            }
-          });
-        }
-        if (!cs.stars || typeof cs.stars !== 'object') {
-          cs.stars = {};
-          migrated = true;
-        }
-        slots.forEach((slot) => {
-          if (!cs.stars[slot] || typeof cs.stars[slot] !== 'object') {
-            cs.stars[slot] = { cur: cs.owned[slot] ? 0 : -1, target: 0 };
-            migrated = true;
-          }
-        });
-      });
-    }
-    return { state: merged, migrated };
+  function check(ok, field) {
+    if (!ok) throw new Error(`无效的装备规划器存档：${field}`);
   }
 
-  function needsFileUpgrade(rawText) {
-    if (!rawText) return false;
-    try {
-      const parsed = JSON.parse(rawText);
-      if (!parsed || typeof parsed !== 'object') return false;
-      return normalizeLoadedState(parsed).migrated;
-    } catch (e) {
-      return false;
+  function isRecord(value) {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
+  }
+
+  function knownId(map, id) {
+    return typeof id === 'string' && Object.prototype.hasOwnProperty.call(map, id);
+  }
+
+  // 所有读取入口只在这里接入可选迁移模块。没有模块时仍可正常读写当前版本。
+  function parseSave(text) {
+    const parsed = JSON.parse(text);
+    check(isRecord(parsed), '需要 JSON 对象');
+    const migrated = window.AP_SAVE_MIGRATION?.migrateSave(parsed) ?? false;
+    check(parsed.version === CURRENT_VERSION, '缺少版本号或版本不受支持');
+    const { state, normalized } = validateSave(parsed);
+    return { state, migrated: migrated || normalized };
+  }
+
+  // 只校验当前版本，补齐可选配置并清理与预设相同的自选装备。
+  function validateSave(parsed) {
+    const D = window.AP_DATA;
+    const merged = createDefaultState();
+    let normalized = false;
+    const options = {
+      theme: ['light', 'dark'],
+      difficulty: ['lv70', 'lv80'],
+      activeTab: ['planner', 'compare', 'characters', 'archive'],
+      plannerSubTab: ['cover', 'ranking'],
+      archiveSubTab: ['equip', 'dungeon', 'sets']
+    };
+    for (const [key, value] of Object.entries(parsed)) {
+      check(knownId(merged, key), key);
+      if (options[key]) check(options[key].includes(value), key);
+      if (typeof merged[key] === 'boolean') check(typeof value === 'boolean', key);
+      merged[key] = value;
     }
+
+    const lists = { boxChars: D.CHAR_MAP, selectedChars: D.CHAR_MAP, compareItems: D.EQUIP_MAP };
+    for (const [key, map] of Object.entries(lists)) {
+      const ids = merged[key];
+      check(Array.isArray(ids) && ids.every((id) => knownId(map, id)), key);
+      check(new Set(ids).size === ids.length, key + ' 包含重复项');
+    }
+    check(merged.compareCharId === '' || knownId(D.CHAR_MAP, merged.compareCharId), 'compareCharId');
+    check(isRecord(merged.charState), 'charState');
+    check(hasUserData(merged) || ('boxChars' in parsed && 'selectedChars' in parsed && 'charState' in parsed),
+      '缺少角色和进度数据');
+
+    for (const [charId, cs] of Object.entries(merged.charState)) {
+      check(knownId(D.CHAR_MAP, charId) && isRecord(cs), 'charState.' + charId);
+      const fields = ['buildId', 'customSlots', 'graduatedEquips'];
+      check(Object.keys(cs).every((k) => fields.includes(k)), 'charState.' + charId);
+      if (cs.buildId === undefined) {
+        cs.buildId = 'official';
+        normalized = true;
+      }
+      check(D.CHAR_MAP[charId].builds.some((b) => b.id === cs.buildId), charId + '.buildId');
+      if (cs.customSlots === undefined) {
+        cs.customSlots = {};
+        normalized = true;
+      }
+      check(isRecord(cs.customSlots), charId + '.customSlots');
+      for (const [slot, eqId] of Object.entries(cs.customSlots)) {
+        check(D.SLOT_ORDER.includes(slot) && knownId(D.EQUIP_MAP, eqId) && D.EQUIP_MAP[eqId].slot === slot,
+          charId + '.customSlots.' + slot);
+        if (eqId === getBaseSlotEquip(charId, cs.buildId, slot)) {
+          delete cs.customSlots[slot];
+          normalized = true;
+        }
+      }
+      const ids = cs.graduatedEquips;
+      check(Array.isArray(ids) && ids.every((id) => knownId(D.EQUIP_MAP, id)) && new Set(ids).size === ids.length,
+        charId + '.graduatedEquips');
+      ids.sort();
+    }
+    return { state: merged, normalized };
   }
 
   function loadState() {
+    let raw;
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return createDefaultState();
-      const parsed = JSON.parse(raw);
-      const res = normalizeLoadedState(parsed);
+      const res = parseSave(raw);
       if (res.migrated) {
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(res.state));
@@ -644,11 +649,16 @@ window.AP_STORE = (function () {
       }
       return res.state;
     } catch (e) {
+      if (raw) {
+        localSaveError = '浏览器存档无法读取，已保留原数据并暂停写入浏览器。请导入有效存档或恢复初始默认后再保存。';
+      }
       return createDefaultState();
     }
   }
 
   function saveState() {
+    // 解析失败后的默认值不能覆盖原存档。仅用户主动导入、读取或重置后解除保护。
+    if (localSaveError) return;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (e) {
@@ -732,55 +742,31 @@ window.AP_STORE = (function () {
     notify();
   }
 
-  function toggleSlotOwned(charId, slot) {
+  // 批量操作也只更新当前配装，其他配装的毕业记录保留。
+  function updateGraduation(charId, slots, graduated) {
     const cs = ensureCharState(charId);
-    cs.owned[slot] = !cs.owned[slot];
-    if (cs.owned[slot] && cs.stars[slot].cur < 0) {
-      cs.stars[slot].cur = cs.stars[slot].target;
-    } else if (!cs.owned[slot] && cs.stars[slot].cur >= cs.stars[slot].target) {
-      cs.stars[slot].cur = -1;
+    const equipped = window.AP_DATA.getEffectiveCharSlots(charId, cs);
+    const done = new Set(cs.graduatedEquips);
+    for (const slot of slots) {
+      const id = equipped[slot];
+      if (!id) continue;
+      if (graduated ?? !done.has(id)) done.add(id);
+      else done.delete(id);
     }
+    cs.graduatedEquips = [...done].sort();
     notify();
+  }
+
+  function toggleSlotOwned(charId, slot) {
+    updateGraduation(charId, [slot]);
   }
 
   function setSlotOwnedBulk(charId, ownedBool) {
-    const cs = ensureCharState(charId);
-    ['weapon', 'top', 'bottom', 'earring', 'ring'].forEach((slot) => {
-      cs.owned[slot] = ownedBool;
-      if (ownedBool && cs.stars[slot].cur < cs.stars[slot].target) {
-        cs.stars[slot].cur = cs.stars[slot].target;
-      } else if (!ownedBool) {
-        cs.stars[slot].cur = -1;
-      }
-    });
-    notify();
+    updateGraduation(charId, window.AP_DATA.SLOT_ORDER, ownedBool);
   }
 
-  function setSlotStar(charId, slot, field, val) {
-    const cs = ensureCharState(charId);
-    const num = Number(val);
-    cs.stars[slot][field] = num;
-    if (field === 'cur' && num > cs.stars[slot].target) {
-      cs.stars[slot].target = Math.max(0, num);
-    }
-    if (field === 'target' && num < cs.stars[slot].cur) {
-      cs.stars[slot].cur = num;
-    }
-    cs.owned[slot] = cs.stars[slot].cur >= cs.stars[slot].target;
-    notify();
-  }
-
-  function markEquipObtained(charId, slot) {
-    const cs = ensureCharState(charId);
-    if (!state.starMode) {
-      cs.owned[slot] = true;
-      if (cs.stars[slot].cur < 0) cs.stars[slot].cur = 0;
-    } else {
-      const nextCur = Math.min(cs.stars[slot].target, cs.stars[slot].cur + 1);
-      cs.stars[slot].cur = nextCur;
-      cs.owned[slot] = cs.stars[slot].cur >= cs.stars[slot].target;
-    }
-    notify();
+  function markSlotGraduated(charId, slot) {
+    updateGraduation(charId, [slot], true);
   }
 
   function setCompareItems(items) {
@@ -800,9 +786,8 @@ window.AP_STORE = (function () {
   }
 
   function importJSON(jsonText, opts) {
-    const parsed = JSON.parse(jsonText);
-    if (!parsed || typeof parsed !== 'object') throw new Error('无效的 JSON 数据');
-    const res = normalizeLoadedState(parsed);
+    const res = parseSave(jsonText);
+    localSaveError = '';
     state = res.state;
     notify(opts);
     return { ok: true, migrated: res.migrated };
@@ -815,6 +800,7 @@ window.AP_STORE = (function () {
   }
 
   function resetAll() {
+    localSaveError = '';
     state = createDefaultState();
     notify();
   }
@@ -844,8 +830,7 @@ window.AP_STORE = (function () {
     clearCustomSlot,
     toggleSlotOwned,
     setSlotOwnedBulk,
-    setSlotStar,
-    markEquipObtained,
+    markSlotGraduated,
     setCompareItems,
     toggleCompareItem,
     exportJSON,

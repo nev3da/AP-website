@@ -201,11 +201,10 @@
         const setObj = m.eq.setId ? D.SET_MAP[m.eq.setId] : null;
         const ownersHtml = m.owners
           .map((o) => {
-            const copyTag = m.totalCopiesNeeded > 1 && o.copiesNeeded > 1 ? ` ×${o.copiesNeeded}` : '';
             const doneBtn = opts.showMarkDone
-              ? `<button type="button" class="btn btn-sm btn-ok" style="padding:1px 5px;margin-left:3px;" data-action="mark-obtained" data-char="${esc(o.charId)}" data-slot="${esc(o.slot)}" title="标记 ${esc(o.charName)} 的此部位已出货">✓出货</button>`
+              ? `<button type="button" class="btn btn-sm btn-ok" style="padding:1px 5px;margin-left:3px;" data-action="mark-graduated" data-char="${esc(o.charId)}" data-slot="${esc(o.slot)}" title="标记 ${esc(o.charName)} 的此部位已毕业">✓毕业</button>`
               : '';
-            return `<span class="hit-owner-tag"><button type="button" class="slot-eq-btn" style="font-size:11px;" data-action="inspect-char" data-char="${esc(o.charId)}">${esc(o.charName)}</button>${copyTag}${doneBtn}</span>`;
+            return `<span class="hit-owner-tag"><button type="button" class="slot-eq-btn" style="font-size:11px;" data-action="inspect-char" data-char="${esc(o.charId)}">${esc(o.charName)}</button>${doneBtn}</span>`;
           })
           .join('');
 
@@ -239,10 +238,9 @@
               const usersHtml =
                 bp.users.length > 0
                   ? bp.users
-                      .slice(0, 6)
                       .map((u) => {
                         const cls = u.isGraduated ? 'user-pill graduated' : `user-pill ${u.inBox ? 'in-box' : ''}`;
-                        const tip = `${u.inBox ? '★ 我的Box · ' : ''}${u.tags.join('/')}${u.isGraduated ? ' · 该部位已毕业' : ''}`;
+                        const tip = `${u.inBox ? '★ 我的Box · ' : ''}${u.tags.join('/')}${u.isGraduated ? ' · 该装备已毕业' : ''}`;
                         const suffix = u.isGraduated ? '<small>·已毕业</small>' : '';
                         return `<button type="button" class="${cls}" data-action="inspect-char" data-char="${esc(u.charId)}" title="${esc(tip)}">${u.inBox ? '★' : ''}${esc(u.charName)}${suffix}</button>`;
                       })
@@ -330,9 +328,8 @@
   // 视图 01：多角色刷取规划（核心功能 ② + 双轨协同 + 本地打勾）
   // =========================================================================
 
-  function renderPlannerView(state) {
-    const plan = E.buildFullPlan(state);
-    const demand = plan.demand;
+  function renderPlannerView(state, demand) {
+    const plan = E.buildFullPlan(state, demand);
     const boxSet = new Set(state.boxChars || []);
     const selectedSet = new Set(state.selectedChars || []);
     const diff = state.difficulty;
@@ -367,7 +364,7 @@
             .map((charId) => {
               const ch = D.CHAR_MAP[charId];
               if (!ch) return '';
-              const cs = S.ensureCharState(charId);
+              const cs = state.charState[charId] || { buildId: 'official' };
               const baseBuild = ch.builds.find((b) => b.id === (cs.buildId || 'official')) || ch.builds[0];
               const effSlots = E.getEffectiveCharSlots(charId, cs);
               const buildOpts = ch.builds
@@ -379,28 +376,13 @@
                 const eq = D.EQUIP_MAP[eqId];
                 const baseEqId = baseBuild && baseBuild.slots[slot];
                 const isCustom = Boolean(cs.customSlots && cs.customSlots[slot] && cs.customSlots[slot] !== baseEqId);
-                const copiesNeeded = E.getSlotCopiesNeeded(cs, slot, state.starMode);
-                const isOwned = copiesNeeded <= 0;
-                const st = (cs.stars && cs.stars[slot]) || { cur: -1, target: 0 };
-
-                const starControls = state.starMode
-                  ? `
-                    <select class="star-select" data-action="set-star" data-char="${esc(charId)}" data-slot="${slot}" data-field="cur" title="当前星级">
-                      <option value="-1" ${st.cur === -1 ? 'selected' : ''}>未有</option>
-                      ${[0, 1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}" ${st.cur === n ? 'selected' : ''}>★${n}</option>`).join('')}
-                    </select>
-                    <span class="search-item-meta">→</span>
-                    <select class="star-select" data-action="set-star" data-char="${esc(charId)}" data-slot="${slot}" data-field="target" title="目标星级">
-                      ${[0, 1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}" ${st.target === n ? 'selected' : ''}>★${n}</option>`).join('')}
-                    </select>
-                    ${copiesNeeded > 0 ? `<span class="chip chip-warn num">缺${copiesNeeded}</span>` : `<span class="chip chip-ok">满</span>`}
-                  `
-                  : `<span class="chip ${isOwned ? 'chip-ok' : ''}" style="font-size:10.5px;">${isOwned ? '已毕业' : '待刷'}</span>`;
+                const isOwned = E.isEquipGraduated(cs, eqId);
+                const statusChip = `<span class="chip ${isOwned ? 'chip-ok' : ''}" style="font-size:10.5px;">${isOwned ? '已毕业' : '待刷'}</span>`;
 
                 return `
                   <div class="slot-row ${isOwned ? 'owned' : ''}">
                     <div class="slot-row-main">
-                      <input type="checkbox" class="slot-checkbox" ${isOwned ? 'checked' : ''} data-action="toggle-slot-owned" data-char="${esc(charId)}" data-slot="${slot}" title="勾选标记已毕业/已拥有" />
+                      <input type="checkbox" class="slot-checkbox" ${isOwned ? 'checked' : ''} data-action="toggle-slot-owned" data-char="${esc(charId)}" data-slot="${slot}" title="勾选标记为已毕业" />
                       <span class="slot-label">${D.SLOTS[slot].short}</span>
                       <button type="button" class="slot-eq-btn" data-action="inspect-equip" data-eq="${esc(eqId)}" title="点击查看此装备掉落途径与属性">
                         ${eq ? esc(eq.name) : '未指定'}
@@ -409,7 +391,7 @@
                       </button>
                     </div>
                     <div class="slot-row-right">
-                      ${starControls}
+                      ${statusChip}
                       <button type="button" class="btn btn-sm btn-ghost" style="padding:2px 5px;" data-action="open-slot-picker" data-char="${esc(charId)}" data-slot="${slot}" title="自定义替换此部位装备">换</button>
                     </div>
                   </div>
@@ -447,7 +429,7 @@
       rightBodyHtml = `
         <div class="empty-state">
           <h3>当前待刷目标为空（已全部毕业或未选角色）</h3>
-          <p>在左侧勾选需要刷取的角色与具体部位，系统会自动为你求解<strong>最少副本覆盖组合</strong>与<strong>体力/晶钥石双轨最优方案</strong>。</p>
+          <p>在左侧添加角色，或取消已毕业部位的勾选，即可重新生成刷取方案。</p>
         </div>
       `;
     } else {
@@ -467,7 +449,6 @@
       if (state.plannerSubTab === 'ranking') {
         const filteredRankings = plan.allRankings
           .filter((ev) => ui.rankingTypeFilter === 'all' || ev.dungeon.type === ui.rankingTypeFilter)
-          .slice()
           .sort((a, b) => {
             if (ui.rankingSort === 'hits') {
               if (b.hitCount !== a.hitCount) return b.hitCount - a.hitCount;
@@ -481,7 +462,7 @@
               if (b.boxByproductCharCount !== a.boxByproductCharCount) return b.boxByproductCharCount - a.boxByproductCharCount;
               return b.totalExpectedDrops - a.totalExpectedDrops;
             }
-            return b.weightedScore - a.weightedScore;
+            return b.totalExpectedDrops - a.totalExpectedDrops;
           });
 
         rightBodyHtml = `
@@ -703,13 +684,9 @@
       <div class="page-header">
         <div class="page-title-block">
           <h1 class="page-title">多角色跨套装刷取规划</h1>
-          <p class="page-desc">勾选你想培养的角色与欠缺部位，自动求解最少副本覆盖组合、对比等价方案，并区分体力装备本与 2.67× 饰品掉率的危机讨伐。</p>
+          <p class="page-desc">选择角色，勾选已毕业的部位。系统会为剩余部位计算最少副本组合，并对比装备本与危机讨伐的收益。</p>
         </div>
         <div class="toolbar">
-          <label class="toggle-chip ${state.starMode ? 'active' : ''}">
-            <input type="checkbox" ${state.starMode ? 'checked' : ''} data-action="toggle-field" data-field="starMode" />
-            <span>升星同名缺口模式</span>
-          </label>
           <label class="toggle-chip ${state.boxOnlyByproduct ? 'active' : ''}">
             <input type="checkbox" ${state.boxOnlyByproduct ? 'checked' : ''} data-action="toggle-field" data-field="boxOnlyByproduct" />
             <span>副产物仅看我的Box</span>
@@ -769,8 +746,8 @@
               <div class="kpi-sub">饰品单件掉率 = 装备本 × 2.67</div>
             </div>
             <div class="kpi-box">
-              <div class="kpi-label">${state.starMode ? '升星总同名缺口' : '当前难度金装总产出'}</div>
-              <div class="kpi-value">${state.starMode ? demand.totalCopies + ' 件' : diff === 'lv80' ? '1.32/次' : '0.48/次'}</div>
+              <div class="kpi-label">当前难度金装总产出</div>
+              <div class="kpi-value">${diff === 'lv80' ? '1.32/次' : '0.48/次'}</div>
               <div class="kpi-sub">${diff === 'lv80' ? 'Lv.80 满级档 · Slot1 保底金' : 'Lv.70 次级档 · 无保底金'}</div>
             </div>
           </div>
@@ -780,7 +757,7 @@
               <button type="button" class="${state.plannerSubTab === 'cover' ? 'active' : ''}" data-action="set-field" data-field="plannerSubTab" data-val="cover">最优集合覆盖 &amp; 三轨协同</button>
               <button type="button" class="${state.plannerSubTab === 'ranking' ? 'active' : ''}" data-action="set-field" data-field="plannerSubTab" data-val="ranking">单副本效率排行榜 (${plan.allRankings.length})</button>
             </div>
-            <span class="search-item-meta">提示：在副本卡片中点击「✓出货」可直接打勾并重算方案</span>
+            <span class="search-item-meta">提示：在副本卡片中点击「✓毕业」可直接打勾并重算方案</span>
           </div>
 
           ${rightBodyHtml}
@@ -947,6 +924,10 @@
   // 视图 03：角色图鉴与配装（基础功能 + Box 管理）
   // =========================================================================
 
+  function countGraduated(slots, cs) {
+    return D.SLOT_ORDER.filter((slot) => E.isEquipGraduated(cs, slots[slot])).length;
+  }
+
   function renderCharactersView(state) {
     const boxSet = new Set(state.boxChars || []);
     const selectedSet = new Set(state.selectedChars || []);
@@ -969,7 +950,7 @@
         const inPlan = selectedSet.has(ch.id);
         const official = ch.builds[0];
         const cs = state.charState[ch.id];
-        const ownedCount = cs ? D.SLOT_ORDER.filter((sl) => E.getSlotCopiesNeeded(cs, sl, state.starMode) <= 0).length : 0;
+        const ownedCount = cs ? countGraduated(E.getEffectiveCharSlots(ch.id, cs), cs) : 0;
 
         return `
           <article class="char-card r${ch.rarity}">
@@ -988,7 +969,7 @@
                   </div>
                 </div>
               </div>
-              <button type="button" class="chip char-owned-chip char-owned-btn num ${ownedCount === 5 ? 'chip-ok' : ''}" data-action="edit-char-progress" data-char="${esc(ch.id)}" title="点击编辑 ${esc(ch.name)} 已刷好的装备部位">${ownedCount}/5</button>
+              <button type="button" class="chip char-owned-chip char-owned-btn num ${ownedCount === 5 ? 'chip-ok' : ''}" data-action="edit-char-progress" data-char="${esc(ch.id)}" title="点击编辑 ${esc(ch.name)} 已毕业的装备部位">${ownedCount}/5</button>
             </div>
 
             <div class="char-card-bd">
@@ -1057,7 +1038,7 @@
   }
 
   // =========================================================================
-  // 视图 04：副本与装备反查（装备反查 / 副本总表 / 套装与升星锻造速查）
+  // 视图 04：副本与装备反查（装备反查 / 副本总表 / 套装与锻造速查）
   // =========================================================================
 
   function renderArchiveView(state) {
@@ -1234,7 +1215,7 @@
         </div>
       `;
     } else {
-      // 套装图鉴 + 升星同名 + 锻造铺概率参考
+      // 套装图鉴 + 锻造铺概率参考
       const setsHtml = D.SETS.map((s) => {
         const items5 = D.EQUIPMENTS.filter((e) => e.setId === s.id && e.rarity === 5);
         const items4 = D.EQUIPMENTS.filter((e) => e.setId === s.id && e.rarity === 4);
@@ -1267,63 +1248,35 @@
       bodyHtml = `
         <div class="sets-grid" style="margin-bottom:18px;">${setsHtml}</div>
 
-        <div class="dual-track-grid">
-          <section class="paper-card accent-stripe-gold">
-            <div class="paper-card-hd">
-              <h2 class="paper-card-title">金色装备升星同名消耗表（满星共需 16 件）</h2>
-            </div>
-            <div class="data-table-wrap" style="border:none;">
-              <table class="data-table">
-                <thead>
-                  <tr><th>阶段</th><th>本阶需同名</th><th>含本体累计</th><th>本阶尤尼</th><th>累计尤尼</th></tr>
-                </thead>
-                <tbody>
-                  ${D.STAR_UP_COSTS.map(
-                    (c) => `
-                    <tr>
-                      <td><strong>${esc(c.label)}</strong></td>
-                      <td class="num">${c.star === 0 ? '1（本体）' : '×' + c.addCopies}</td>
-                      <td class="num"><strong>${c.totalCopies} 件</strong></td>
-                      <td class="num">${c.addUni.toLocaleString()}</td>
-                      <td class="num">${c.totalUni.toLocaleString()}</td>
-                    </tr>
-                  `
-                  ).join('')}
-                </tbody>
-              </table>
-            </div>
-          </section>
-
-          <section class="paper-card accent-stripe-amber">
-            <div class="paper-card-hd">
-              <h2 class="paper-card-title">家园锻造铺「织造图谱」定向锻造品阶概率</h2>
-            </div>
-            <div class="data-table-wrap" style="border:none;">
-              <table class="data-table">
-                <thead>
-                  <tr><th>派驻奇波评分</th><th>新手</th><th>进阶</th><th>精良</th><th>史诗</th><th>传奇</th></tr>
-                </thead>
-                <tbody>
-                  ${D.FORGE_RATES.map(
-                    (f) => `
-                    <tr>
-                      <td><strong>${esc(f.score)}</strong></td>
-                      <td class="num">${f.novice.toFixed(2)}%</td>
-                      <td class="num">${f.advanced.toFixed(2)}%</td>
-                      <td class="num">${f.fine.toFixed(2)}%</td>
-                      <td class="num">${f.epic.toFixed(2)}%</td>
-                      <td class="num" style="color:var(--mark-gold);font-weight:700;">${f.legendary.toFixed(2)}%</td>
-                    </tr>
-                  `
-                  ).join('')}
-                </tbody>
-              </table>
-            </div>
-            <div style="padding:10px 12px;font-size:12px;color:var(--muted);border-top:1px solid var(--line);">
-              普通无图谱随机锻造遵循装备本难度Ⅳ的 16% 出金池：上/下装 4%、武器 1.6%、2件饰品 1.2%、3件饰品 0.8%、4件饰品 0.6%。80 分奇波为高性价比拐点（新手品阶降至 0.09%）。
-            </div>
-          </section>
-        </div>
+        <section class="paper-card accent-stripe-amber">
+          <div class="paper-card-hd">
+            <h2 class="paper-card-title">家园锻造铺「织造图谱」定向锻造品阶概率</h2>
+          </div>
+          <div class="data-table-wrap" style="border:none;">
+            <table class="data-table">
+              <thead>
+                <tr><th>派驻奇波评分</th><th>新手</th><th>进阶</th><th>精良</th><th>史诗</th><th>传奇</th></tr>
+              </thead>
+              <tbody>
+                ${D.FORGE_RATES.map(
+                  (f) => `
+                  <tr>
+                    <td><strong>${esc(f.score)}</strong></td>
+                    <td class="num">${f.novice.toFixed(2)}%</td>
+                    <td class="num">${f.advanced.toFixed(2)}%</td>
+                    <td class="num">${f.fine.toFixed(2)}%</td>
+                    <td class="num">${f.epic.toFixed(2)}%</td>
+                    <td class="num" style="color:var(--mark-gold);font-weight:700;">${f.legendary.toFixed(2)}%</td>
+                  </tr>
+                `
+                ).join('')}
+              </tbody>
+            </table>
+          </div>
+          <div style="padding:10px 12px;font-size:12px;color:var(--muted);border-top:1px solid var(--line);">
+            普通无图谱随机锻造遵循装备本难度Ⅳ的 16% 出金池：上/下装 4%、武器 1.6%、2件饰品 1.2%、3件饰品 0.8%、4件饰品 0.6%。80 分奇波为高性价比拐点（新手品阶降至 0.09%）。
+          </div>
+        </section>
       `;
     }
 
@@ -1331,12 +1284,12 @@
       <div class="page-header">
         <div class="page-title-block">
           <h1 class="page-title">副本与装备双向反查档案</h1>
-          <p class="page-desc">刷出某件金装不知道给谁用？在这里反查全部适用角色与精确掉率；或查阅完整 10 组副本总表、套装效果与升星/锻造数据。</p>
+          <p class="page-desc">刷出某件金装不知道给谁用？在这里反查全部适用角色与精确掉率；或查阅完整 10 组副本总表、套装效果与锻造数据。</p>
         </div>
         <div class="segmented">
           <button type="button" class="${sub === 'equip' ? 'active' : ''}" data-action="set-field" data-field="archiveSubTab" data-val="equip">装备反查（给谁用）</button>
           <button type="button" class="${sub === 'dungeon' ? 'active' : ''}" data-action="set-field" data-field="archiveSubTab" data-val="dungeon">副本掉落总表</button>
-          <button type="button" class="${sub === 'sets' ? 'active' : ''}" data-action="set-field" data-field="archiveSubTab" data-val="sets">套装 &amp; 升星/锻造速查</button>
+          <button type="button" class="${sub === 'sets' ? 'active' : ''}" data-action="set-field" data-field="archiveSubTab" data-val="sets">套装 &amp; 锻造速查</button>
         </div>
       </div>
       ${bodyHtml}
@@ -1405,7 +1358,7 @@
     const state = S.getState();
     const inBox = state.boxChars.includes(charId);
     const inPlan = state.selectedChars.includes(charId);
-    const cs = S.ensureCharState(charId);
+    const cs = state.charState[charId] || { buildId: 'official' };
 
     const titleHtml = `
       <div class="char-modal-title">
@@ -1460,7 +1413,7 @@
       })
       .join('');
 
-    const ownedCount = D.SLOT_ORDER.filter((sl) => E.getSlotCopiesNeeded(cs, sl, state.starMode) <= 0).length;
+    const ownedCount = countGraduated(E.getEffectiveCharSlots(charId, cs), cs);
 
     const bodyHtml = `
       <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;">
@@ -1485,7 +1438,7 @@
     const curBuildId = (cs && cs.buildId) || 'official';
     const baseBuild = ch.builds.find((b) => b.id === curBuildId) || ch.builds[0];
     const effSlots = E.getEffectiveCharSlots(charId, cs);
-    const ownedCount = D.SLOT_ORDER.filter((sl) => E.getSlotCopiesNeeded(cs, sl, state.starMode) <= 0).length;
+    const ownedCount = countGraduated(effSlots, cs);
 
     const titleHtml = `
       <div class="char-modal-title">
@@ -1494,7 +1447,7 @@
           <h2 class="modal-title">${esc(ch.name)} · 刷取进度编辑</h2>
           <span class="chip chip-r${ch.rarity}">${ch.rarity}★</span>
           ${ch.elements.map(renderElChip).join('')}
-          <span class="chip num ${ownedCount === 5 ? 'chip-ok' : ''}">${ownedCount}/5 已刷好</span>
+          <span class="chip num ${ownedCount === 5 ? 'chip-ok' : ''}">${ownedCount}/5 已毕业</span>
         </div>
       </div>
     `;
@@ -1509,32 +1462,17 @@
       const setObj = eq && eq.setId ? D.SET_MAP[eq.setId] : null;
       const baseEqId = baseBuild && baseBuild.slots[slot];
       const isCustom = Boolean(cs && cs.customSlots && cs.customSlots[slot] && cs.customSlots[slot] !== baseEqId);
-      const copiesNeeded = E.getSlotCopiesNeeded(cs, slot, state.starMode);
-      const isOwned = copiesNeeded <= 0;
-      const st = (cs && cs.stars && cs.stars[slot]) || { cur: -1, target: 0 };
-
-      const rightControls = state.starMode
-        ? `
-          <select class="star-select" data-action="set-star" data-char="${esc(charId)}" data-slot="${slot}" data-field="cur" title="当前星级">
-            <option value="-1" ${st.cur === -1 ? 'selected' : ''}>未有</option>
-            ${[0, 1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}" ${st.cur === n ? 'selected' : ''}>★${n}</option>`).join('')}
-          </select>
-          <span class="search-item-meta">→</span>
-          <select class="star-select" data-action="set-star" data-char="${esc(charId)}" data-slot="${slot}" data-field="target" title="目标星级">
-            ${[0, 1, 2, 3, 4, 5, 6].map((n) => `<option value="${n}" ${st.target === n ? 'selected' : ''}>★${n}</option>`).join('')}
-          </select>
-          ${copiesNeeded > 0 ? `<span class="chip chip-warn num">缺${copiesNeeded}</span>` : `<span class="chip chip-ok">满</span>`}
-        `
-        : `
+      const isOwned = E.isEquipGraduated(cs, eqId);
+      const rightControls = `
           <button type="button" class="btn btn-sm ${isOwned ? 'btn-ok' : ''}" data-action="toggle-slot-owned-btn" data-char="${esc(charId)}" data-slot="${slot}">
-            ${isOwned ? '✓ 已刷好' : '未刷好'}
+            ${isOwned ? '✓ 已毕业' : '待刷'}
           </button>
         `;
 
       return `
         <div class="slot-row progress-slot-row ${isOwned ? 'owned' : ''}">
           <div class="slot-row-main">
-            <input type="checkbox" class="slot-checkbox" ${isOwned ? 'checked' : ''} data-action="toggle-slot-owned" data-char="${esc(charId)}" data-slot="${slot}" aria-label="标记 ${esc(ch.name)} 的${D.SLOTS[slot].name}已刷好" />
+            <input type="checkbox" class="slot-checkbox" ${isOwned ? 'checked' : ''} data-action="toggle-slot-owned" data-char="${esc(charId)}" data-slot="${slot}" aria-label="标记 ${esc(ch.name)} 的${D.SLOTS[slot].name}已毕业" />
             <span class="slot-label">${D.SLOTS[slot].short}</span>
             ${eq ? renderEquipIcon(eq, { size: 'sm', clickable: true }) : ''}
             <div class="progress-slot-info">
@@ -1564,10 +1502,6 @@
           <select class="build-select" data-action="set-char-build" data-char="${esc(charId)}">${buildOpts}</select>
         </div>
         <div class="toolbar">
-          <label class="toggle-chip ${state.starMode ? 'active' : ''}" title="按升星同名件数精细追踪">
-            <input type="checkbox" ${state.starMode ? 'checked' : ''} data-action="toggle-field" data-field="starMode" />
-            <span>升星模式</span>
-          </label>
           <button type="button" class="btn btn-sm" data-action="char-owned-bulk" data-char="${esc(charId)}" data-val="false">全待刷</button>
           <button type="button" class="btn btn-sm btn-ok" data-action="char-owned-bulk" data-char="${esc(charId)}" data-val="true">全毕业</button>
         </div>
@@ -1578,7 +1512,7 @@
       </section>
 
       <div class="progress-modal-ft">
-        <span class="search-item-meta">勾选即自动保存；未加入待刷清单也会同步更新图鉴进度，并在副产物透视中自动过滤已毕业部位。</span>
+        <span class="search-item-meta">毕业进度按角色和装备分别保存。换回原装备时会恢复原进度，批量操作只影响当前配装。</span>
         <div style="display:flex;gap:8px;flex-shrink:0;">
           <button type="button" class="btn btn-sm" data-action="inspect-char" data-char="${esc(charId)}">查看全部配装 →</button>
           <button type="button" class="btn btn-sm btn-primary" data-action="close-modal">完成</button>
@@ -1757,7 +1691,7 @@
   function openSlotPickerModal(charId, slot, opts) {
     const ch = D.CHAR_MAP[charId];
     if (!ch) return;
-    const cs = S.ensureCharState(charId);
+    const cs = S.getState().charState[charId];
     const curEff = E.getEffectiveCharSlots(charId, cs)[slot];
     const candidates = D.EQUIPMENTS.filter((e) => e.slot === slot).sort((a, b) => b.rarity - a.rarity);
 
@@ -1808,7 +1742,14 @@
       elSaveUnboundBadge.hidden = Boolean(info.bound);
     }
 
-    if (info.status === 'syncing') {
+    if (info.localSaveError) {
+      elSaveModalBtn.classList.add('is-warn');
+      elSaveStatusDot.classList.add('dot-err');
+      elSaveStatusDot.hidden = false;
+      elSaveStatusTag.textContent = '浏览器存档异常';
+      elSaveStatusTag.hidden = false;
+      elSaveModalBtn.title = info.localSaveError;
+    } else if (info.status === 'syncing') {
       elSaveModalBtn.classList.add('is-syncing');
       elSaveStatusDot.classList.add('dot-syncing');
       elSaveStatusDot.hidden = false;
@@ -1855,11 +1796,13 @@
   }
 
   function buildSaveSyncPanelHtml(info) {
-    const backupNote = info.lastBackupAt
-      ? `上次备份：<strong>${esc(fmtBackupTime(info.lastBackupAt))}</strong>${info.dirty ? ' · <span style="color:var(--warn);font-weight:700;">此后有新改动未备份</span>' : ' · <span style="color:var(--ok);font-weight:700;">已是最新</span>'}`
-      : info.dirty
-        ? `<span style="color:var(--warn);font-weight:700;">当前有尚未备份的存档数据</span>，建议绑定本地文件或下载 .json 备份，避免清理浏览器记录时丢失。`
-        : `尚未进行过本地文件备份（当前无待备份的新改动）。`;
+    const backupNote = info.localSaveError
+      ? `<strong style="color:var(--red)">${esc(info.localSaveError)}</strong>`
+      : info.lastBackupAt
+        ? `上次备份：<strong>${esc(fmtBackupTime(info.lastBackupAt))}</strong>${info.dirty ? ' · <span style="color:var(--warn);font-weight:700;">此后有新改动未备份</span>' : ' · <span style="color:var(--ok);font-weight:700;">已是最新</span>'}`
+        : info.dirty
+          ? `<span style="color:var(--warn);font-weight:700;">当前有尚未备份的存档数据</span>，建议绑定本地文件或下载 .json 备份，避免清理浏览器记录时丢失。`
+          : `尚未进行过本地文件备份（当前无待备份的新改动）。`;
 
     if (!info.supported) {
       return `
@@ -1883,7 +1826,7 @@
     let detailHtml = `
       ${info.lastError ? `<div style="color:var(--red);font-size:12px;font-weight:600;">⚠ ${esc(info.lastError)}</div>` : ''}
       <div class="search-item-meta">
-        选择电脑上任意一个 <code>.json</code> 文件（也可放在 OneDrive / 坚果云目录）完成一次性绑定。绑定后每次增删 Box、待刷或勾选出货，都会<strong>自动静默写入该本地文件</strong>，清理浏览器历史记录也不会丢。
+        选择电脑上任意一个 <code>.json</code> 文件（也可放在 OneDrive / 坚果云目录）完成一次性绑定。绑定后每次增删 Box、待刷或勾选毕业，都会<strong>自动静默写入该本地文件</strong>，清理浏览器历史记录也不会丢。
       </div>
       <div class="save-sync-actions">
         <button type="button" class="btn btn-primary" id="btnBindNewFile">绑定并保存到本地文件</button>
@@ -1914,7 +1857,9 @@
         ${
           info.status === 'need-permission'
             ? `<div class="search-item-meta">出于浏览器安全策略，重新打开网页后需点击一次下方按钮重新授权，之后本页内的所有改动都会自动静默写入。</div>`
-            : `<div class="search-item-meta">此后每次改动都会自动静默覆写该文件；若在其他设备更新了此文件，可点「从本地文件重新读取」。</div>`
+              : info.status === 'error'
+                ? ''
+                : `<div class="search-item-meta">此后每次改动都会自动静默覆写该文件；若在其他设备更新了此文件，可点「从本地文件重新读取」。</div>`
         }
         <div class="save-sync-actions">
           ${
@@ -2109,9 +2054,10 @@
     wireSaveSyncPanelEvents();
 
     document.getElementById('btnCopyJson').onclick = () => {
-      navigator.clipboard?.writeText(S.exportJSON()).then(
+      const json = S.exportJSON();
+      navigator.clipboard?.writeText(json).then(
         () => {
-          S.markBackedUp('copy');
+          if (json === S.exportJSON()) S.markBackedUp('copy');
           showToast('存档 JSON 已复制到剪贴板');
         },
         () => showToast('请手动选中文本框内容复制')
@@ -2140,7 +2086,7 @@
           closeModal();
           showToast(migrated ? '存档导入成功，已自动升级为新版格式（可下载新备份）' : '存档导入成功！');
         } catch (err) {
-          showToast('导入失败：JSON 格式无效');
+          showToast(err instanceof SyntaxError ? '导入失败：JSON 格式无效' : err.message);
         }
       };
       reader.readAsText(file);
@@ -2153,7 +2099,7 @@
         closeModal();
         showToast(migrated ? '存档导入成功，已自动升级为新版格式（可下载新备份）' : '存档导入成功！');
       } catch (err) {
-        showToast('导入失败：请检查 JSON 格式');
+        showToast(err instanceof SyntaxError ? '导入失败：请检查 JSON 格式' : err.message);
       }
     };
     document.getElementById('btnResetProgress').onclick = () => {
@@ -2263,7 +2209,7 @@
     elNavBoxBadge.textContent = `Box ${state.boxChars.length}`;
 
     if (state.activeTab === 'planner') {
-      elMain.innerHTML = renderPlannerView(state);
+      elMain.innerHTML = renderPlannerView(state, demand);
     } else if (state.activeTab === 'compare') {
       elMain.innerHTML = renderCompareView(state);
     } else if (state.activeTab === 'characters') {
@@ -2353,9 +2299,9 @@
       case 'close-modal':
         closeModal();
         break;
-      case 'mark-obtained':
-        S.markEquipObtained(target.dataset.char, target.dataset.slot);
-        showToast('已标记出货并实时重算最优副本！');
+      case 'mark-graduated':
+        S.markSlotGraduated(target.dataset.char, target.dataset.slot);
+        showToast('该装备已毕业，已重新计算刷取方案');
         break;
       case 'set-solution-idx':
         ui.plannerSolutionIdx = Number(target.dataset.val) || 0;
@@ -2442,9 +2388,9 @@
       }
       case 'send-char-to-compare': {
         const charId = target.dataset.char;
-        const cs = S.ensureCharState(charId);
+        const cs = S.getState().charState[charId];
         const effSlots = E.getEffectiveCharSlots(charId, cs);
-        const unowned = D.SLOT_ORDER.filter((sl) => !(cs.owned && cs.owned[sl])).map((sl) => effSlots[sl]);
+        const unowned = D.SLOT_ORDER.filter((sl) => !E.isEquipGraduated(cs, effSlots[sl])).map((sl) => effSlots[sl]);
         const items = unowned.length > 0 ? unowned : D.SLOT_ORDER.map((sl) => effSlots[sl]);
         closeModal();
         S.setField('compareCharId', charId);
@@ -2484,8 +2430,6 @@
       S.toggleSlotOwned(t.dataset.char, t.dataset.slot);
     } else if (act === 'set-char-build') {
       S.setCharBuild(t.dataset.char, t.value);
-    } else if (act === 'set-star') {
-      S.setSlotStar(t.dataset.char, t.dataset.slot, t.dataset.field, t.value);
     } else if (act === 'set-ranking-sort') {
       ui.rankingSort = t.value;
       render();

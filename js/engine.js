@@ -9,44 +9,19 @@
 window.AP_ENGINE = (function () {
   const D = window.AP_DATA;
 
-  /**
-   * 计算角色当前生效的 5 部位配装（结合预设方案 + 自定义替换）
-   */
-  function getEffectiveCharSlots(charId, charState) {
-    const ch = D.CHAR_MAP[charId];
-    if (!ch) return {};
-    const buildId = (charState && charState.buildId) || 'official';
-    const baseBuild = ch.builds.find((b) => b.id === buildId) || ch.builds[0];
-    const custom = (charState && charState.customSlots) || {};
-    const slots = {};
-    D.SLOT_ORDER.forEach((slot) => {
-      slots[slot] = custom[slot] || (baseBuild && baseBuild.slots[slot]) || null;
-    });
-    return slots;
-  }
+  const getEffectiveCharSlots = D.getEffectiveCharSlots;
 
-  /**
-   * 计算某部位在当前模式下的剩余需求件数（普通模式 0 或 1；升星模式按同名消耗表计算）
-   */
-  function getSlotCopiesNeeded(charState, slot, starMode) {
-    if (!charState) return 1;
-    if (!starMode) {
-      return charState.owned && charState.owned[slot] ? 0 : 1;
-    }
-    const st = (charState.stars && charState.stars[slot]) || { cur: -1, target: 0 };
-    const curTotal = st.cur < 0 ? 0 : D.STAR_UP_COSTS[Math.min(6, st.cur)].totalCopies;
-    const targetTotal = D.STAR_UP_COSTS[Math.max(0, Math.min(6, st.target))].totalCopies;
-    return Math.max(0, targetTotal - curTotal);
+  function isEquipGraduated(charState, eqId) {
+    return charState?.graduatedEquips?.includes(eqId) ?? false;
   }
 
   /**
    * 汇总当前选中的所有角色的待刷目标清单
-   * 返回 { itemsMap, itemList, bySlotCount, totalCopies, charSummaries }
+   * 返回 { itemsMap, itemList, bySlotCount, charSummaries }
    */
   function collectDemand(state) {
     const itemsMap = {};
     const bySlotCount = { weapon: 0, top: 0, bottom: 0, earring: 0, ring: 0 };
-    let totalCopies = 0;
     const charSummaries = [];
 
     (state.selectedChars || []).forEach((charId) => {
@@ -55,42 +30,34 @@ window.AP_ENGINE = (function () {
       const cs = (state.charState && state.charState[charId]) || null;
       const slots = getEffectiveCharSlots(charId, cs);
       let charRemainingSlots = 0;
-      let charRemainingCopies = 0;
 
       D.SLOT_ORDER.forEach((slot) => {
         const eqId = slots[slot];
         if (!eqId || !D.EQUIP_MAP[eqId]) return;
-        const copies = getSlotCopiesNeeded(cs, slot, state.starMode);
-        if (copies <= 0) return;
+        if (isEquipGraduated(cs, eqId)) return;
 
         charRemainingSlots += 1;
-        charRemainingCopies += copies;
         bySlotCount[slot] += 1;
-        totalCopies += copies;
 
         if (!itemsMap[eqId]) {
           itemsMap[eqId] = {
             eqId,
             eq: D.EQUIP_MAP[eqId],
-            owners: [],
-            totalCopiesNeeded: 0
+            owners: []
           };
         }
         itemsMap[eqId].owners.push({
           charId,
           charName: ch.name,
           charRarity: ch.rarity,
-          slot,
-          copiesNeeded: copies
+          slot
         });
-        itemsMap[eqId].totalCopiesNeeded += copies;
       });
 
       charSummaries.push({
         charId,
         charName: ch.name,
-        remainingSlots: charRemainingSlots,
-        remainingCopies: charRemainingCopies
+        remainingSlots: charRemainingSlots
       });
     });
 
@@ -100,7 +67,7 @@ window.AP_ENGINE = (function () {
       return b.eq.rarity - a.eq.rarity;
     });
 
-    return { itemsMap, itemList, bySlotCount, totalCopies, charSummaries };
+    return { itemsMap, itemList, bySlotCount, charSummaries };
   }
 
   /**
@@ -200,23 +167,11 @@ window.AP_ENGINE = (function () {
   }
 
   /**
-   * 判断某角色对指定装备所在部位是否已毕业（当前模式下不再需要刷取）
-   */
-  function isCharSlotGraduated(charId, eqId, charStateMap, starMode) {
-    const cs = charStateMap && charStateMap[charId];
-    if (!cs) return false;
-    const eq = D.EQUIP_MAP[eqId];
-    if (!eq) return false;
-    return getSlotCopiesNeeded(cs, eq.slot, Boolean(starMode)) <= 0;
-  }
-
-  /**
    * 评估单个副本对当前目标清单的命中统计与副产物角色透视
    */
   function evaluateDungeon(dungeon, targetItemsMap, difficulty, boxSet, opts) {
     const options = Object.assign(
       {
-        starMode: false,
         include4StarByproduct: false,
         boxOnlyByproduct: false,
         showGraduatedByproduct: false,
@@ -231,7 +186,6 @@ window.AP_ENGINE = (function () {
     let s2HitSum = 0;
     let s3HitSum = 0;
     let totalExpectedDrops = 0;
-    let weightedScore = 0;
 
     const byproducts = [];
     const boxByproductCharSet = new Set();
@@ -248,22 +202,19 @@ window.AP_ENGINE = (function () {
           eqId,
           eq,
           prob,
-          owners: target.owners,
-          totalCopiesNeeded: target.totalCopiesNeeded
+          owners: target.owners
         });
         target.owners.forEach((o) => hitCharSet.add(o.charId));
         s1HitSum += prob.slot1;
         s2HitSum += prob.slot2;
         s3HitSum += prob.slot3;
         totalExpectedDrops += prob.expectedPerRun;
-        const weightFactor = options.starMode ? Math.sqrt(Math.max(1, target.totalCopiesNeeded)) : 1;
-        weightedScore += prob.expectedPerRun * weightFactor;
       } else {
         // 副产物处理
         if (eq.rarity === 4 && !options.include4StarByproduct) return;
         let allUsers = getEquipUsageWithBox(eqId, boxSet).map((u) => ({
           ...u,
-          isGraduated: isCharSlotGraduated(u.charId, eqId, options.charState, options.starMode)
+          isGraduated: isEquipGraduated(options.charState?.[u.charId], eqId)
         }));
         if (options.boxOnlyByproduct) {
           allUsers = allUsers.filter((u) => u.inBox);
@@ -319,7 +270,6 @@ window.AP_ENGINE = (function () {
       hitCharCount: hitCharSet.size,
       totalExpectedDrops,
       atLeastOneHitProb,
-      weightedScore,
       byproducts,
       boxByproductCharCount: boxByproductCharSet.size,
       boxByproductCharIds: Array.from(boxByproductCharSet),
@@ -332,15 +282,19 @@ window.AP_ENGINE = (function () {
    * 解决痛点 ②：当存在多种最少副本组合（如 2+6 vs 3+4）时，全部找出并按单次综合期望与 Box 副产物排序。
    */
   function solveMinimumSetCover(candidateDungeons, targetItemIds, targetItemsMap, difficulty, boxSet, opts) {
-    const evalMap = {};
+    const evaluations = candidateDungeons.map((d) => evaluateDungeon(d, targetItemsMap, difficulty, boxSet, opts));
+    return solveEvaluatedCover(evaluations, targetItemIds);
+  }
+
+  // 覆盖目标可以是需求的子集，但副本评分仍使用全部需求。
+  function solveEvaluatedCover(evaluations, targetItemIds) {
     const dungeonMasks = [];
     const coverableSet = new Set();
 
     // 先过滤掉与目标完全无关的副本，并计算每个副本命中的目标集合
     const activeEvals = [];
-    candidateDungeons.forEach((d) => {
-      const ev = evaluateDungeon(d, targetItemsMap, difficulty, boxSet, opts);
-      evalMap[d.id] = ev;
+    evaluations.forEach((ev) => {
+      const d = ev.dungeon;
       const hits = targetItemIds.filter((id) => Boolean(d.drops[id]));
       if (hits.length > 0) {
         hits.forEach((id) => coverableSet.add(id));
@@ -356,6 +310,7 @@ window.AP_ENGINE = (function () {
         minCount: 0,
         coverableIds: [],
         uncoverableIds,
+        totalEquivalentCount: 0,
         solutions: []
       };
     }
@@ -413,7 +368,6 @@ window.AP_ENGINE = (function () {
       const avgExpected = sumExpected / sortedSubset.length;
       const sumHitProb = sortedSubset.reduce((acc, s) => acc + s.eval.atLeastOneHitProb, 0);
       const avgHitProb = sumHitProb / sortedSubset.length;
-      const sumWeighted = sortedSubset.reduce((acc, s) => acc + s.eval.weightedScore, 0);
 
       // 计算去重后的副产物覆盖 Box 角色数 + 目标装备在方案内的重叠度
       const boxBonusChars = new Set();
@@ -435,7 +389,6 @@ window.AP_ENGINE = (function () {
         avgExpected,
         sumExpected,
         avgHitProb,
-        sumWeighted,
         totalHitsAcrossDungeons,
         overlapItems,
         boxBonusCharCount: boxBonusChars.size,
@@ -444,8 +397,7 @@ window.AP_ENGINE = (function () {
     });
 
     solutions.sort((a, b) => {
-      if (Math.abs(b.sumWeighted - a.sumWeighted) > 1e-6) return b.sumWeighted - a.sumWeighted;
-      if (Math.abs(b.avgExpected - a.avgExpected) > 1e-6) return b.avgExpected - a.avgExpected;
+      if (Math.abs(b.sumExpected - a.sumExpected) > 1e-6) return b.sumExpected - a.sumExpected;
       if (b.boxBonusCharCount !== a.boxBonusCharCount) return b.boxBonusCharCount - a.boxBonusCharCount;
       return b.totalHitsAcrossDungeons - a.totalHitsAcrossDungeons;
     });
@@ -455,19 +407,17 @@ window.AP_ENGINE = (function () {
       coverableIds,
       uncoverableIds,
       totalEquivalentCount: solutions.length,
-      solutions: solutions.slice(0, 6)
+      solutions
     };
   }
 
   /**
    * 构建三轨协同刷取规划（体力装备本 + 晶钥石常规危机 + 异辉晶钥石突发危机 + 低效预警）
    */
-  function buildFullPlan(state) {
-    const demand = collectDemand(state);
+  function buildFullPlan(state, demand = collectDemand(state)) {
     const boxSet = new Set(state.boxChars || []);
     const difficulty = state.difficulty || 'lv80';
     const opts = {
-      starMode: Boolean(state.starMode),
       include4StarByproduct: Boolean(state.include4StarInByproduct),
       boxOnlyByproduct: Boolean(state.boxOnlyByproduct),
       showGraduatedByproduct: Boolean(state.showGraduatedInByproduct),
@@ -475,19 +425,20 @@ window.AP_ENGINE = (function () {
     };
 
     const allTargetIds = demand.itemList.map((x) => x.eqId);
-    const equipDungeons = D.DUNGEONS.filter((d) => d.type === 'equip');
-    const crisisDungeons = D.DUNGEONS.filter((d) => d.type === 'crisis');
-    const suddenDungeons = D.DUNGEONS.filter((d) => d.type === 'sudden');
+    // 只在本次规划内共享结果，避免切换难度、进度或 Box 后使用旧评分。
+    const evaluations = D.DUNGEONS.map((d) => evaluateDungeon(d, demand.itemsMap, difficulty, boxSet, opts));
+    const equipEvals = evaluations.filter((ev) => ev.dungeon.type === 'equip');
+    const crisisEvals = evaluations.filter((ev) => ev.dungeon.type === 'crisis');
 
     // 1. 全量目标在「10 个装备副本（体力本）」中的精确最小集合覆盖
-    const equipFullCover = solveMinimumSetCover(equipDungeons, allTargetIds, demand.itemsMap, difficulty, boxSet, opts);
+    const equipFullCover = solveEvaluatedCover(equipEvals, allTargetIds);
 
     // 2. 双轨协同：
     //    - 体力刚需：所有上装、下装（只能装备本出）
     const armorTargetIds = demand.itemList
       .filter((x) => x.eq.slot === 'top' || x.eq.slot === 'bottom')
       .map((x) => x.eqId);
-    const armorEquipCover = solveMinimumSetCover(equipDungeons, armorTargetIds, demand.itemsMap, difficulty, boxSet, opts);
+    const armorEquipCover = solveEvaluatedCover(equipEvals, armorTargetIds);
 
     // 查看体力刚需的最优组合顺带已经覆盖了哪些武器/饰品
     const coveredByArmorPlan = new Set();
@@ -504,19 +455,21 @@ window.AP_ENGINE = (function () {
     const uncoveredAccWepIds = accessoryAndWeaponIds.filter((id) => !coveredByArmorPlan.has(id));
 
     // 晶钥石常规危机讨伐：分别给出「针对全部饰品/武器」与「仅针对体力本未顺带覆盖部分」的最小覆盖
-    const crisisAllCover = solveMinimumSetCover(crisisDungeons, accessoryAndWeaponIds, demand.itemsMap, difficulty, boxSet, opts);
-    const crisisRemainingCover = solveMinimumSetCover(crisisDungeons, uncoveredAccWepIds, demand.itemsMap, difficulty, boxSet, opts);
+    const crisisAllCover = solveEvaluatedCover(crisisEvals, accessoryAndWeaponIds);
+    const crisisRemainingCover = uncoveredAccWepIds.length === accessoryAndWeaponIds.length
+      ? crisisAllCover
+      : solveEvaluatedCover(crisisEvals, uncoveredAccWepIds);
 
     // 3. 异辉晶钥石（突发危机讨伐：耳环专池 vs 戒指专池）收益对比
-    const suddenEvals = suddenDungeons
-      .map((d) => evaluateDungeon(d, demand.itemsMap, difficulty, boxSet, opts))
+    const suddenEvals = evaluations
+      .filter((ev) => ev.dungeon.type === 'sudden')
       .sort((a, b) => b.totalExpectedDrops - a.totalExpectedDrops);
 
     // 4. 全部 22 个副本的效率排行榜
-    const allRankings = D.DUNGEONS.map((d) => evaluateDungeon(d, demand.itemsMap, difficulty, boxSet, opts))
+    const allRankings = evaluations
       .filter((ev) => ev.hitCount > 0)
       .sort((a, b) => {
-        if (Math.abs(b.weightedScore - a.weightedScore) > 1e-6) return b.weightedScore - a.weightedScore;
+        if (Math.abs(b.totalExpectedDrops - a.totalExpectedDrops) > 1e-6) return b.totalExpectedDrops - a.totalExpectedDrops;
         if (b.hitCount !== a.hitCount) return b.hitCount - a.hitCount;
         return b.boxByproductCharCount - a.boxByproductCharCount;
       });
@@ -564,7 +517,6 @@ window.AP_ENGINE = (function () {
     const boxSet = new Set(state.boxChars || []);
     const difficulty = state.difficulty || 'lv80';
     const opts = {
-      starMode: Boolean(state.starMode),
       include4StarByproduct: Boolean(state.include4StarInByproduct),
       boxOnlyByproduct: Boolean(state.boxOnlyByproduct),
       showGraduatedByproduct: Boolean(state.showGraduatedInByproduct),
@@ -578,13 +530,11 @@ window.AP_ENGINE = (function () {
       targetItemsMap[eqId] = {
         eqId,
         eq: D.EQUIP_MAP[eqId],
-        owners: users.slice(0, 6).map((u) => ({
+        owners: users.map((u) => ({
           charId: u.charId,
           charName: u.charName,
-          slot: D.EQUIP_MAP[eqId].slot,
-          copiesNeeded: 1
-        })),
-        totalCopiesNeeded: 1
+          slot: D.EQUIP_MAP[eqId].slot
+        }))
       };
     });
 
@@ -601,16 +551,6 @@ window.AP_ENGINE = (function () {
     // 标记最佳掉率 & 最佳 Box 副产物
     const maxExpected = results.length > 0 ? Math.max(...results.map((r) => r.totalExpectedDrops)) : 0;
     const maxBoxByproduct = results.length > 0 ? Math.max(...results.map((r) => r.boxByproductCharCount)) : 0;
-
-    // 给出每个目标装备在不同副本间的最高掉率，用来计算倍率差（如 2.67×）
-    const minEquipExpectedByItem = {};
-    validIds.forEach((eqId) => {
-      const eqDungeon = results.find((r) => r.dungeon.type === 'equip' && r.dungeon.drops[eqId]);
-      if (eqDungeon) {
-        const p = getDropProb(eqDungeon.dungeon, eqId, difficulty);
-        if (p) minEquipExpectedByItem[eqId] = p.expectedPerRun;
-      }
-    });
 
     const enriched = results.map((r) => {
       const badges = [];
@@ -653,7 +593,7 @@ window.AP_ENGINE = (function () {
 
   return {
     getEffectiveCharSlots,
-    getSlotCopiesNeeded,
+    isEquipGraduated,
     collectDemand,
     getDropProb,
     getEquipUsageWithBox,

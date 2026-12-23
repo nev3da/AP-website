@@ -1074,15 +1074,6 @@ a {
   flex-shrink: 0;
 }
 
-.star-select {
-  height: 22px;
-  padding: 0 3px;
-  font-size: 11px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-paper);
-  background: var(--panel-soft);
-}
-
 /* 顶部汇总统计 KPI */
 .kpi-strip {
   display: grid;

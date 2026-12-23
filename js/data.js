@@ -44,16 +44,6 @@ window.AP_DATA = (function () {
 
   const ROLES = ['猛攻', '爆发', '破坏', '增幅', '赋予'];
 
-  const STAR_UP_COSTS = [
-    { star: 0, addCopies: 1, totalCopies: 1, addUni: 0, totalUni: 0, label: '★0（本体）' },
-    { star: 1, addCopies: 1, totalCopies: 2, addUni: 14000, totalUni: 14000, label: '★1' },
-    { star: 2, addCopies: 1, totalCopies: 3, addUni: 15000, totalUni: 29000, label: '★2' },
-    { star: 3, addCopies: 2, totalCopies: 5, addUni: 16000, totalUni: 45000, label: '★3' },
-    { star: 4, addCopies: 2, totalCopies: 7, addUni: 17000, totalUni: 62000, label: '★4' },
-    { star: 5, addCopies: 4, totalCopies: 11, addUni: 18000, totalUni: 80000, label: '★5' },
-    { star: 6, addCopies: 5, totalCopies: 16, addUni: 19000, totalUni: 99000, label: '★6（满星）' }
-  ];
-
   // 家园锻造铺：使用「织造图谱」定向锻造 5★ 装备的 5 档品阶概率（已核资源 35418184）
   const FORGE_RATES = [
     { score: '不派驻奇波', novice: 25.0, advanced: 32.5, fine: 30.0, epic: 10.0, legendary: 2.5 },
@@ -1241,6 +1231,14 @@ window.AP_DATA = (function () {
   const DUNGEON_MAP = Object.fromEntries(DUNGEONS.map((d) => [d.id, d]));
   const CHAR_MAP = Object.fromEntries(CHARACTERS.map((c) => [c.id, c]));
 
+  // 规划、进度读写和存档迁移都使用同一套配装解析规则。
+  function getEffectiveCharSlots(charId, cs) {
+    const ch = CHAR_MAP[charId];
+    if (!ch) return {};
+    const base = ch.builds.find((b) => b.id === cs?.buildId) || ch.builds[0];
+    return { ...base.slots, ...cs?.customSlots };
+  }
+
   // 预计算：每件装备被哪些角色推荐（区分官方推荐 & 4★过渡）
   const EQUIP_USAGE = {};
   EQUIPMENTS.forEach((e) => {
@@ -1272,7 +1270,6 @@ window.AP_DATA = (function () {
     SLOT_ORDER,
     ELEMENTS,
     ROLES,
-    STAR_UP_COSTS,
     FORGE_RATES,
     SETS,
     SET_MAP,
@@ -1283,6 +1280,7 @@ window.AP_DATA = (function () {
     DUNGEON_MAP,
     CHARACTERS,
     CHAR_MAP,
+    getEffectiveCharSlots,
     EQUIP_USAGE
   };
 })();
