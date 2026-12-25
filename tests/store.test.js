@@ -1,7 +1,7 @@
 // 不加载可选模块，独立验证当前存档格式和同步逻辑。
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { boot, save, key, first, second } = require('./store-fixture');
+const { primary, boot, save, key, first, second } = require('./store-fixture');
 
 test('手动毕业、取消和批量更新按角色部位生效，相同装备的需求互不影响', async () => {
   const { store, engine, tick, disk } = await boot();
@@ -139,6 +139,7 @@ test('手动备份不取消待写入的修改，刷新后仍可补写', async ()
     assert.deepEqual(JSON.parse(disk.text).boxChars, [first]);
     store.toggleBoxChar(second);
     store.markBackedUp(method);
+    await store.whenIdle();
     const reopened = await boot({ storage, text: disk.text });
     assert.deepEqual(JSON.parse(reopened.disk.text).boxChars, [first, second]);
   }
@@ -177,7 +178,7 @@ test('无效导入不会修改内存、浏览器存储或绑定文件', async ()
   for (const text of ['{', '[]', '{}', '{"other":1}']) assert.throws(() => store.importJSON(text));
   await tick();
   assert.equal(store.exportJSON(), before);
-  assert.deepEqual(JSON.parse(storage[key]), JSON.parse(before));
+  assert.deepEqual(JSON.parse(primary(storage)), JSON.parse(before));
   assert.equal(disk.writes, 0);
 });
 
@@ -209,7 +210,7 @@ test('未加载迁移模块时保留不支持的文件，拒绝导入并继续�
   await tick();
   assert.equal(disk.writes, 0);
   assert.equal(disk.text, old);
-  assert.deepEqual(JSON.parse(storage[key]).boxChars, [second, first]);
+  assert.deepEqual(JSON.parse(primary(storage)).boxChars, [second, first]);
 });
 
 test('浏览器存档版本不受支持时，操作页面和失败的导入不覆盖原数据', async () => {
@@ -221,6 +222,182 @@ test('浏览器存档版本不受支持时，操作页面和失败的导入不�
   assert.throws(() => store.importJSON('{}'));
   assert.equal(storage[key], raw);
   store.importJSON(save([second]));
+  await store.whenIdle();
+  assert.equal(storage[key], raw);
   assert.equal(store.getSyncStatus().localSaveError, '');
-  assert.deepEqual(JSON.parse(storage[key]).boxChars, [second]);
+  assert.deepEqual(JSON.parse(primary(storage)).boxChars, [second]);
+});
+
+test('Lv.70 低效刷取预警文案使用对应难度的常规危机讨伐名', async () => {
+  const { store, engine } = await boot({ bound: false });
+  store.toggleSelectedChar(first);
+  // 仅保留耳环未毕业，触发低效饰品稀释预警
+  for (const slot of ['weapon', 'top', 'bottom', 'ring']) {
+    store.markSlotGraduated(first, slot);
+  }
+  store.setField('difficulty', 'lv70');
+  const plan = engine.buildFullPlan(store.getState());
+  assert.ok(plan.warnings.length > 0);
+  const w = plan.warnings[0];
+  assert.ok(w.pairedCrisisName);
+  assert.ok(w.message.includes(`「${w.pairedCrisisName}」`));
+});
+
+test('低效预警跟随当前覆盖方案，排行榜沿用选择，方案减少时回退', async () => {
+  const { store, engine, data } = await boot({ bound: false });
+  store.toggleSelectedChar(first);
+  store.setCharBuild(first, 'mid4');
+  for (const slot of ['weapon', 'top', 'bottom', 'ring']) store.markSlotGraduated(first, slot);
+
+  // 只在本次测试的独立数据中模拟两处来源的饰品期望不同。
+  const low = data.DUNGEON_MAP.eq_p06;
+  low.drops['望月之芳'].weight4 = 0.01;
+  const plan = (idx) => engine.buildFullPlan(store.getState(), undefined, idx);
+  for (const difficulty of ['lv80', 'lv70']) {
+    store.setField('difficulty', difficulty);
+    store.setField('plannerSubTab', 'cover');
+    const initial = plan(0);
+    assert.equal(initial.equipFullCover.solutions.length, 2);
+    assert.equal(initial.warnings.length, 0);
+    for (const tab of ['cover', 'ranking']) {
+      store.setField('plannerSubTab', tab);
+      const next = plan(1);
+      assert.equal(next.activeSolution, next.equipFullCover.solutions[1]);
+      assert.equal(next.warnings.length, 1);
+      assert.equal(next.warnings[0].dungeonName, low.name);
+      assert.equal(plan(0).warnings.length, 0);
+    }
+  }
+
+  store.setCustomSlot(first, 'earring', '乘风巡空');
+  const single = plan(1);
+  assert.equal(single.equipFullCover.solutions.length, 1);
+  assert.equal(single.activeSolution, single.equipFullCover.solutions[0]);
+  assert.equal(single.warnings[0].dungeonName, '苍雷之卫');
+  store.markSlotGraduated(first, 'earring');
+  const empty = plan(1);
+  assert.equal(empty.activeSolution, undefined);
+  assert.equal(empty.warnings.length, 0);
+});
+
+test('清空待刷与进度保留 Box、预设和自选装备，清除所有配装的毕业记录', async () => {
+  const { store, disk, tick } = await boot();
+  store.toggleBoxChar(first);
+  store.toggleSelectedChar(first);
+  store.setSlotOwnedBulk(first, true);
+  store.setCharBuild(first, 'mid4');
+  store.setCustomSlot(first, 'earring', '乘风巡空');
+  store.markSlotGraduated(first, 'earring');
+  store.markSlotGraduated(second, 'weapon');
+  store.resetProgressOnly();
+  await tick();
+  const saved = JSON.parse(disk.text);
+  assert.deepEqual(saved.boxChars, [first]);
+  assert.deepEqual(saved.selectedChars, []);
+  assert.deepEqual(saved.charState[first], {
+    buildId: 'mid4', customSlots: { earring: '乘风巡空' }, graduatedEquips: []
+  });
+  assert.deepEqual(saved.charState[second].graduatedEquips, []);
+});
+
+test('浏览器写入失败时提示用户，恢复后自动补存内存中的改动', async () => {
+  const { store, db, storage } = await boot({ bound: false });
+  db.blocked = true;
+  store.toggleBoxChar(first);
+  await store.whenIdle();
+  assert.match(store.getSyncStatus().localSaveError, /保存失败/);
+  assert.deepEqual(JSON.parse(primary(storage)).boxChars, []);
+  db.blocked = false;
+  store.toggleSelectedChar(second);
+  await store.whenIdle();
+  assert.equal(store.getSyncStatus().localSaveError, '');
+  assert.deepEqual(JSON.parse(primary(storage)).boxChars, [first]);
+  assert.deepEqual(JSON.parse(primary(storage)).selectedChars, [second]);
+});
+
+test('浏览器拒绝读取时显示警告，普通操作不能覆盖未读到的存档', async () => {
+  const original = save([first]);
+  const data = { [key]: original };
+  const storage = new Proxy(data, { get() { throw new Error('SecurityError'); } });
+  const { store } = await boot({ storage, bound: false });
+  assert.match(store.getSyncStatus().localSaveError, /无法访问/);
+  store.toggleSelectedChar(second);
+  assert.equal(data[key], original);
+});
+
+test('相同配装按种类去重，需求总件数按每个角色的未毕业部位累计', async () => {
+  const { store, engine } = await boot({ bound: false });
+  store.setSelectedChars([first, second]);
+  for (const id of [first, second]) store.setCharBuild(id, 'mid4');
+  const counts = () => {
+    const demand = engine.collectDemand(store.getState());
+    return [demand.itemList.length, demand.totalCount, demand.bySlotCount.earring];
+  };
+  assert.deepEqual(counts(), [5, 10, 2]);
+  store.markSlotGraduated(first, 'earring');
+  assert.deepEqual(counts(), [5, 9, 1]);
+  store.markSlotGraduated(second, 'earring');
+  assert.deepEqual(counts(), [4, 8, 0]);
+});
+
+test('最高单次掉率按至少命中一件的概率标记，保留并列结果', async () => {
+  const { store, engine } = await boot({ bound: false });
+  const best = (ids) => engine.compareItemsAcrossDungeons(ids, store.getState()).results
+    .filter((r) => r.badges.some((badge) => badge.type === 'best-rate'));
+  const winners = best(['承启黎明', '雷羽疾歌', '青流华']);
+  assert.equal(winners.length, 1);
+  assert.equal(winners[0].dungeon.name, '……本来想捡海草');
+  assert.ok(Math.abs(winners[0].atLeastOneHitProb - 0.6636) < 1e-9);
+  store.setField('difficulty', 'lv70');
+  const tied = best(['望月之芳']);
+  assert.equal(tied.length, 2);
+  for (const r of tied) {
+    assert.ok(Math.abs(r.totalExpectedDrops - 1.008) < 1e-9);
+    assert.ok(Math.abs(r.atLeastOneHitProb - 0.707245056) < 1e-9);
+  }
+});
+
+test('备份记录写入失败后，浏览器存储恢复时会随正常保存自动补写并清除警告', async () => {
+  const { store, db } = await boot({ bound: false });
+  store.toggleBoxChar(first);
+  await store.whenIdle();
+  db.blocked = true;
+  await store.markBackedUp('download');
+  assert.match(store.getSyncStatus().localSaveError, /备份记录/);
+  db.blocked = false;
+  store.toggleBoxChar(second);
+  await store.whenIdle();
+  assert.equal(store.getSyncStatus().localSaveError, '');
+  assert.equal(db.head.backup.method, 'download');
+  assert.equal(store.getSyncStatus().dirty, true);
+});
+
+test('浏览器存档读取异常时暂停自动同步，手动重新读取本地文件后恢复正常', async () => {
+  const corrupted = '{bad-json';
+  const storage = { [key]: corrupted };
+  const { store, disk } = await boot({ storage, text: save([first]) });
+  assert.ok(store.getSyncStatus().localSaveError);
+  assert.equal(store.getSyncStatus().status, 'error');
+  assert.equal(storage[key], corrupted);
+  assert.deepEqual(JSON.parse(store.exportJSON()).boxChars, []);
+  await assert.rejects(store.reauthorizeLocalFile(), /浏览器存档读取异常/);
+  assert.equal(storage[key], corrupted);
+  await store.loadFromBoundFile();
+  assert.equal(store.getSyncStatus().localSaveError, '');
+  assert.equal(store.getSyncStatus().status, 'synced');
+  assert.deepEqual(JSON.parse(primary(storage)).boxChars, [first]);
+  assert.equal(disk.writes, 0);
+});
+
+test('仅残留默认空角色状态时不视作有效用户数据，不会误报未备份或阻断文件恢复', async () => {
+  const storage = {};
+  const { store } = await boot({ storage, bound: false });
+  store.toggleSelectedChar(first);
+  store.resetProgressOnly();
+  assert.equal(store.getSyncStatus().hasData, false);
+  assert.equal(store.getSyncStatus().dirty, false);
+  await store.whenIdle();
+  const reopened = await boot({ storage: { [key]: primary(storage) }, text: save([second]) });
+  assert.equal(reopened.store.getSyncStatus().status, 'synced');
+  assert.deepEqual(JSON.parse(reopened.store.exportJSON()).boxChars, [second]);
 });

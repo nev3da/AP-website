@@ -2,10 +2,15 @@
  * 《蓝色星原：旅谣》蓝色星原装备刷取规划器 - UI 渲染与交互控制器
  */
 
-(function () {
+(async function () {
   const D = window.AP_DATA;
   const S = window.AP_STORE;
   const E = window.AP_ENGINE;
+  window.AP_SAVE.onBlocked = () => {
+    document.getElementById('appMain').textContent = '存档库正在升级，请关闭其他旧版规划器标签页。';
+  };
+  document.getElementById('appMain').textContent = '正在读取本地存档…';
+  await S.ready;
 
   // 临时 UI 局部状态（无需持久化）
   const ui = {
@@ -159,6 +164,28 @@
     return d.name;
   }
 
+  function pairedDungeonDisplayName(d, diff) {
+    if (!d) return '';
+    if (d.pairedDungeonId && D.DUNGEON_MAP[d.pairedDungeonId]) {
+      return dungeonDisplayName(D.DUNGEON_MAP[d.pairedDungeonId], diff);
+    }
+    return d.pairedName || '';
+  }
+
+  function getCharBuildMeta(charId, cs) {
+    const ch = D.CHAR_MAP[charId];
+    if (!ch) return { baseBuild: null, effSlots: {}, hasCustom: false };
+    const buildId = (cs && cs.buildId) || 'official';
+    const baseBuild = ch.builds.find((b) => b.id === buildId) || ch.builds[0];
+    const effSlots = E.getEffectiveCharSlots(charId, cs);
+    const hasCustom = Boolean(
+      cs &&
+      cs.customSlots &&
+      D.SLOT_ORDER.some((sl) => cs.customSlots[sl] && cs.customSlots[sl] !== baseBuild.slots[sl])
+    );
+    return { baseBuild, effSlots, hasCustom };
+  }
+
   function dungeonTypeChip(d) {
     if (d.type === 'equip') return `<span class="chip chip-equip">装备副本 · 体力×40</span>`;
     if (d.type === 'crisis') return `<span class="chip chip-crisis">常规危机 · 晶钥石×1</span>`;
@@ -183,10 +210,16 @@
   // 渲染：副本评估卡片（同时复用于 规划器集合覆盖、排行榜、单件比对）
   // =========================================================================
 
+  function dungeonDetailAttrs(ev) {
+    const hasPurpleTarget = ev.matchedItems.some((m) => m.eq.rarity === 4);
+    return `data-action="inspect-dungeon" data-dungeon="${esc(ev.dungeon.id)}"${hasPurpleTarget ? ' data-show-non5' : ''}`;
+  }
+
   function renderDungeonEvalCard(ev, diff, options) {
     const opts = Object.assign({ showMarkDone: false, badges: [], maxByproducts: 6 }, options);
     const d = ev.dungeon;
     const dName = dungeonDisplayName(d, diff);
+    const detailAttrs = dungeonDetailAttrs(ev);
     const avgRuns = ev.atLeastOneHitProb > 0 ? (1 / ev.atLeastOneHitProb).toFixed(1) : '∞';
 
     const badgesHtml = (opts.badges || [])
@@ -255,7 +288,7 @@
                       <span class="chip chip-r${bp.eq.rarity}" style="padding:0 4px;font-size:10px;">${D.SLOTS[bp.eq.slot].short}</span>
                       ${esc(bp.eq.name)}
                     </button>
-                    <span class="search-item-meta num">${E.fmtPct(bp.prob.expectedPerRun, 1)}</span>
+                    <span class="search-item-meta num" title="单次至少获得一件的概率">${E.fmtPct(bp.prob.atLeastOneProb, 1)}</span>
                   </div>
                   <div class="byproduct-users">${usersHtml}</div>
                 </div>
@@ -268,12 +301,12 @@
         <div class="dungeon-card-hd">
           <div>
             <div class="dungeon-title">
-              <span>${esc(dName)}</span>
+              <button type="button" class="dungeon-title-btn" ${detailAttrs} title="查看本副本全部 ${Object.keys(d.drops).length} 件掉落与对应角色">${esc(dName)}</button>
               ${dungeonTypeChip(d)}
             </div>
             <div class="dungeon-sub">
               ${esc(d.subName)}
-              ${d.pairedName ? ` · 对应${d.type === 'equip' ? '危机讨伐' : '装备本'}：<strong>${esc(d.pairedName)}</strong>` : ''}
+              ${d.pairedName ? ` · 对应${d.type === 'equip' ? '危机讨伐' : '装备本'}：<strong>${esc(pairedDungeonDisplayName(d, diff))}</strong>` : ''}
             </div>
             ${badgesHtml ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-top:5px;">${badgesHtml}</div>` : ''}
           </div>
@@ -315,7 +348,7 @@
             <div class="byproduct-list">${byproductsHtml}</div>
             ${
               hiddenCount > 0
-                ? `<div style="margin-top:6px;"><button type="button" class="btn btn-sm btn-ghost" data-action="inspect-dungeon" data-dungeon="${esc(d.id)}">查看本副本全部 ${Object.keys(d.drops).length} 件掉落与对应角色 →</button></div>`
+                ? `<div style="margin-top:6px;"><button type="button" class="btn btn-sm btn-ghost" ${detailAttrs}>查看本副本全部 ${Object.keys(d.drops).length} 件掉落与对应角色 →</button></div>`
                 : ''
             }
           </div>
@@ -329,7 +362,8 @@
   // =========================================================================
 
   function renderPlannerView(state, demand) {
-    const plan = E.buildFullPlan(state, demand);
+    const plan = E.buildFullPlan(state, demand, ui.plannerSolutionIdx);
+    const demandSummary = `${demand.itemList.length} 种，共 ${demand.totalCount} 件`;
     const boxSet = new Set(state.boxChars || []);
     const selectedSet = new Set(state.selectedChars || []);
     const diff = state.difficulty;
@@ -495,8 +529,7 @@
       } else {
         // 默认：最优集合覆盖 + 双轨协同
         const eqCover = plan.equipFullCover;
-        const safeIdx = Math.min(ui.plannerSolutionIdx, Math.max(0, eqCover.solutions.length - 1));
-        const activeSol = eqCover.solutions[safeIdx];
+        const activeSol = plan.activeSolution;
 
         const solTabsHtml =
           eqCover.solutions.length > 1
@@ -505,7 +538,7 @@
                 ${eqCover.solutions
                   .map(
                     (sol, i) => `
-                  <button type="button" class="solution-tab ${i === safeIdx ? 'active' : ''}" data-action="set-solution-idx" data-val="${i}">
+                  <button type="button" class="solution-tab ${sol === activeSol ? 'active' : ''}" data-action="set-solution-idx" data-val="${i}">
                     方案 ${i + 1}${i === 0 ? '（综合最优）' : ''} · 均期望 ${E.fmtNum(sol.avgExpected, 3)} · Box副产物 ${sol.boxBonusCharCount}人
                   </button>
                 `
@@ -518,7 +551,7 @@
         const solSummaryHtml = activeSol
           ? `
             <div style="margin-bottom:10px;font-size:12.5px;color:var(--body);display:flex;flex-wrap:wrap;gap:10px;align-items:center;">
-              <span>精确求解结果：覆盖你全部 <strong>${demand.itemList.length} 件</strong> 待刷装备，最少只需刷 <strong style="color:var(--mark-gold);font-size:15px;">${eqCover.minCount} 个装备副本</strong>（共找到 ${eqCover.totalEquivalentCount} 组最少副本等价组合）。</span>
+              <span><strong>待刷装备：${demandSummary}</strong>。覆盖全部种类最少只需刷 <strong style="color:var(--mark-gold);font-size:15px;">${eqCover.minCount} 个装备副本</strong>（共找到 ${eqCover.totalEquivalentCount} 组最少副本等价组合）。</span>
               ${
                 activeSol.overlapItems.length > 0
                   ? `<span class="chip chip-ok">含 ${activeSol.overlapItems.length} 件跨本重叠目标：${activeSol.overlapItems.map(esc).join('、')}</span>`
@@ -556,7 +589,7 @@
                           ${ev.matchedItems.map((m) => `<span class="hit-owner-tag">${D.SLOTS[m.eq.slot].short}·${esc(m.eq.name)}</span>`).join('')}
                         </div>
                       </div>
-                      <button type="button" class="btn btn-sm" data-action="inspect-dungeon" data-dungeon="${esc(d.id)}">详表</button>
+                      <button type="button" class="btn btn-sm" ${dungeonDetailAttrs(ev)}>详表</button>
                     </div>
                   `;
                 })
@@ -567,12 +600,12 @@
         const crisisTrackHtml = !crisisSol
           ? `<div class="search-item-meta">${
               ui.crisisTrackMode === 'remaining'
-                ? '你所有的待刷武器/饰品已被左侧必刷的上/下装装备本顺带覆盖！若想用每周晶钥石提速（饰品掉率 2.67×），可切换到「全部饰品/武器」。'
+                ? '你所有的待刷武器/饰品已被左侧必刷的上/下装装备本顺带覆盖！若想用每周晶钥石提速（饰品单次期望 2.67×），可切换到「全部饰品/武器」。'
                 : '当前待刷清单中没有耳环、戒指或武器需求。'
             }</div>`
           : `
             <div class="search-item-meta" style="margin-bottom:8px;">
-              常规危机讨伐不掉上下装，<strong>饰品单件掉率为装备本的 2.67 倍</strong>。最少需刷 <strong>${crisisSol.count} 组常规危机讨伐</strong>：
+              常规危机讨伐不掉上下装，<strong>饰品单次期望为装备本的 2.67 倍</strong>。最少需刷 <strong>${crisisSol.count} 组常规危机讨伐</strong>，括号内为单次至少获得一件的概率：
             </div>
             <div style="display:flex;flex-direction:column;gap:8px;">
               ${crisisSol.dungeons
@@ -587,10 +620,10 @@
                           <span class="prob-badge">期望 ${E.fmtNum(ev.totalExpectedDrops, 3)}</span>
                         </div>
                         <div class="hit-owners">
-                          ${ev.matchedItems.map((m) => `<span class="hit-owner-tag">${D.SLOTS[m.eq.slot].short}·${esc(m.eq.name)} (${E.fmtPct(m.prob.expectedPerRun, 1)})</span>`).join('')}
+                          ${ev.matchedItems.map((m) => `<span class="hit-owner-tag">${D.SLOTS[m.eq.slot].short}·${esc(m.eq.name)} (${E.fmtPct(m.prob.atLeastOneProb, 1)})</span>`).join('')}
                         </div>
                       </div>
-                      <button type="button" class="btn btn-sm" data-action="inspect-dungeon" data-dungeon="${esc(d.id)}">详表</button>
+                      <button type="button" class="btn btn-sm" ${dungeonDetailAttrs(ev)}>详表</button>
                     </div>
                   `;
                 })
@@ -598,15 +631,23 @@
             </div>
           `;
 
+        const bestSuddenExpected = plan.suddenEvals.length > 0 ? plan.suddenEvals[0].totalExpectedDrops : 0;
+        const isSuddenTie =
+          plan.suddenEvals.length > 1 &&
+          bestSuddenExpected > 0 &&
+          Math.abs(plan.suddenEvals[0].totalExpectedDrops - plan.suddenEvals[1].totalExpectedDrops) <= 1e-6;
+
         const suddenHtml = plan.suddenEvals
           .map((ev, idx) => {
-            const isWin = idx === 0 && ev.hitCount > 0;
+            const isTop = bestSuddenExpected > 0 && Math.abs(ev.totalExpectedDrops - bestSuddenExpected) <= 1e-6;
+            const isWin = isTop && (isSuddenTie || idx === 0);
+            const badgeText = isWin ? (isSuddenTie ? '单次期望持平' : '异辉晶钥石首选') : '大混池';
             const d = ev.dungeon;
             return `
               <div class="sudden-card ${isWin ? 'winner' : ''}">
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px;">
                   <strong>${esc(dungeonDisplayName(d, diff))}</strong>
-                  ${isWin ? `<span class="chip chip-box">异辉晶钥石首选</span>` : `<span class="chip">大混池</span>`}
+                  <span class="chip ${isWin ? 'chip-box' : ''}">${badgeText}</span>
                 </div>
                 <div class="search-item-meta">首领：${esc(d.boss)} · 命中 <strong>${ev.hitCount}</strong> 件目标</div>
                 <div style="margin-top:6px;display:flex;gap:12px;font-size:12px;">
@@ -662,7 +703,7 @@
                   ${armorTrackHtml}
                 </div>
                 <div class="track-panel">
-                  <h3 class="track-title"><span class="chip chip-crisis">晶钥石路线</span> 2.67× 饰品定向狙击</h3>
+                  <h3 class="track-title"><span class="chip chip-crisis">晶钥石路线</span> 饰品单次期望 ×2.67</h3>
                   ${crisisTrackHtml}
                 </div>
               </div>
@@ -720,7 +761,7 @@
                 <button type="button" class="${ui.plannerCharFilter === '5' ? 'active' : ''}" data-action="set-planner-char-filter" data-val="5">5★(12)</button>
                 <button type="button" class="${ui.plannerCharFilter === '4' ? 'active' : ''}" data-action="set-planner-char-filter" data-val="4">4★(11)</button>
               </div>
-              <div class="char-selector-grid">${pickerBtns}</div>
+              <div class="char-selector-grid" id="plannerCharGrid">${pickerBtns}</div>
             </div>
           </section>
 
@@ -731,8 +772,8 @@
         <div class="planner-right">
           <div class="kpi-strip">
             <div class="kpi-box">
-              <div class="kpi-label">待刷去重装备</div>
-              <div class="kpi-value">${demand.itemList.length} <span style="font-size:12px;font-weight:400;color:var(--muted)">件</span></div>
+              <div class="kpi-label">待刷装备</div>
+              <div class="kpi-value" style="font-size:16px;">${demandSummary}</div>
               <div class="kpi-sub">武${demand.bySlotCount.weapon} · 上${demand.bySlotCount.top} · 下${demand.bySlotCount.bottom} · 耳${demand.bySlotCount.earring} · 戒${demand.bySlotCount.ring}</div>
             </div>
             <div class="kpi-box">
@@ -743,10 +784,10 @@
             <div class="kpi-box">
               <div class="kpi-label">晶钥石危机覆盖</div>
               <div class="kpi-value" style="color:var(--mark-amber)">${plan.crisisAllCover.minCount} <span style="font-size:12px;font-weight:400;color:var(--muted)">组首领</span></div>
-              <div class="kpi-sub">饰品单件掉率 = 装备本 × 2.67</div>
+              <div class="kpi-sub">饰品单次期望 = 装备本 × 2.67</div>
             </div>
             <div class="kpi-box">
-              <div class="kpi-label">当前难度金装总产出</div>
+              <div class="kpi-label">当前难度金装单次期望</div>
               <div class="kpi-value">${diff === 'lv80' ? '1.32/次' : '0.48/次'}</div>
               <div class="kpi-sub">${diff === 'lv80' ? 'Lv.80 满级档 · Slot1 保底金' : 'Lv.70 次级档 · 无保底金'}</div>
             </div>
@@ -774,7 +815,8 @@
     const comp = E.compareItemsAcrossDungeons(state.compareItems, state);
     const diff = state.difficulty;
     const selChar = state.compareCharId ? D.CHAR_MAP[state.compareCharId] : null;
-    const selCharOfficial = selChar ? selChar.builds[0] : null;
+    const selCharMeta = selChar ? getCharBuildMeta(selChar.id, state.charState[selChar.id]) : null;
+    const selCharSlots = selCharMeta ? selCharMeta.effSlots : null;
 
     const charOptions =
       `<option value="" ${!selChar ? 'selected' : ''}>请选择角色…</option>` +
@@ -782,9 +824,9 @@
         (ch) => `<option value="${esc(ch.id)}" ${selChar && ch.id === selChar.id ? 'selected' : ''}>${ch.rarity}★ ${esc(ch.name)} (${ch.elements.join('/')})</option>`
       ).join('');
 
-    const charQuickSlotsHtml = selCharOfficial
+    const charQuickSlotsHtml = selCharSlots
       ? D.SLOT_ORDER.map((slot) => {
-          const eqId = selCharOfficial.slots[slot];
+          const eqId = selCharSlots[slot];
           const active = state.compareItems.includes(eqId);
           return `
             <button type="button" class="char-pick-btn ${active ? 'selected' : ''}" data-action="toggle-compare-item" data-eq="${esc(eqId)}">
@@ -792,7 +834,7 @@
             </button>
           `;
         }).join('')
-      : `<span class="search-item-meta">选择一名角色后，可在此快速勾选其 5 件推荐装备。</span>`;
+      : `<span class="search-item-meta">选择一名角色后，可在此快速勾选其当前配装的 5 件装备。</span>`;
 
     // 自由装备列表筛选
     const freeEquipList = D.EQUIPMENTS.filter((eq) => {
@@ -810,7 +852,6 @@
     });
 
     const freeEquipBtns = freeEquipList
-      .slice(0, 60)
       .map((eq) => {
         const active = state.compareItems.includes(eq.id);
         return `
@@ -875,12 +916,18 @@
             </div>
             <div class="paper-card-bd" style="display:flex;flex-direction:column;gap:8px;">
               <select class="build-select" style="height:30px;" data-action="set-compare-char">${charOptions}</select>
+              ${
+                selCharMeta && (selCharMeta.baseBuild.id !== 'official' || selCharMeta.hasCustom)
+                  ? `<div class="search-item-meta">当前生效配装：<strong>${esc(selCharMeta.baseBuild.label)}</strong>${selCharMeta.hasCustom ? ' · 含自选替换' : ''}</div>`
+                  : ''
+              }
               <div style="display:flex;flex-wrap:wrap;gap:6px;">${charQuickSlotsHtml}</div>
               ${
                 selChar
-                  ? `<div style="display:flex;gap:6px;">
-                      <button type="button" class="btn btn-sm btn-primary" data-action="compare-load-char-all" data-char="${esc(selChar.id)}">全选该角色5件</button>
-                      <button type="button" class="btn btn-sm" data-action="compare-load-char-acc" data-char="${esc(selChar.id)}">只选耳环+戒指</button>
+                  ? `<div style="display:flex;flex-wrap:wrap;gap:6px;">
+                      <button type="button" class="btn btn-sm btn-primary" data-action="compare-load-char-all" data-char="${esc(selChar.id)}">全选</button>
+                      <button type="button" class="btn btn-sm" data-action="compare-load-char-acc" data-char="${esc(selChar.id)}">添加耳环+戒指</button>
+                      <button type="button" class="btn btn-sm btn-ghost" data-action="clear-compare-items">清空</button>
                     </div>`
                   : ''
               }
@@ -890,6 +937,7 @@
           <section class="paper-card">
             <div class="paper-card-hd">
               <h2 class="paper-card-title">自由挑选任意装备</h2>
+              <span class="search-item-meta num">共 ${freeEquipList.length} 件</span>
             </div>
             <div class="paper-card-bd" style="display:flex;flex-direction:column;gap:8px;">
               <input type="text" class="search-input" style="padding-left:10px;height:30px;" placeholder="搜装备名 / 套装 / 元素…" value="${esc(ui.compareSearch)}" data-action="compare-search-input" />
@@ -904,7 +952,7 @@
                   ${D.SLOT_ORDER.map((sl) => `<option value="${sl}" ${ui.compareFilterSlot === sl ? 'selected' : ''}>${D.SLOTS[sl].name}</option>`).join('')}
                 </select>
               </div>
-              <div class="char-selector-grid" style="max-height:280px;">${freeEquipBtns}</div>
+              <div class="char-selector-grid" id="compareEquipGrid" style="max-height:280px;">${freeEquipBtns || '<span class="search-item-meta">没有符合条件的装备</span>'}</div>
             </div>
           </section>
         </aside>
@@ -948,9 +996,10 @@
       .map((ch) => {
         const inBox = boxSet.has(ch.id);
         const inPlan = selectedSet.has(ch.id);
-        const official = ch.builds[0];
         const cs = state.charState[ch.id];
-        const ownedCount = cs ? countGraduated(E.getEffectiveCharSlots(ch.id, cs), cs) : 0;
+        const { baseBuild, effSlots, hasCustom } = getCharBuildMeta(ch.id, cs);
+        const ownedCount = cs ? countGraduated(effSlots, cs) : 0;
+        const buildPrefix = baseBuild.id === 'official' ? '官方金装' : baseBuild.label;
 
         return `
           <article class="char-card r${ch.rarity}">
@@ -973,20 +1022,21 @@
             </div>
 
             <div class="char-card-bd">
-              <div style="display:flex;align-items:center;justify-content:space-between;font-size:12px;">
-                <span style="color:var(--muted)">官方金装：<strong>${esc(official.setNote)}</strong></span>
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:12px;">
+                <span style="color:var(--muted)">${esc(buildPrefix)}：<strong>${esc(baseBuild.setNote)}</strong></span>
+                ${hasCustom ? `<span class="chip" style="font-size:10.5px;padding:0 5px;">含自选</span>` : ''}
               </div>
               <div class="char-mini-slots">
                 <div class="char-mini-slot-row char-mini-slot-row-single">
-                  ${renderEquipPill(official.slots.weapon)}
+                  ${renderEquipPill(effSlots.weapon)}
                 </div>
                 <div class="char-mini-slot-row char-mini-slot-row-pair">
-                  ${renderEquipPill(official.slots.top)}
-                  ${renderEquipPill(official.slots.bottom)}
+                  ${renderEquipPill(effSlots.top)}
+                  ${renderEquipPill(effSlots.bottom)}
                 </div>
                 <div class="char-mini-slot-row char-mini-slot-row-pair">
-                  ${renderEquipPill(official.slots.earring)}
-                  ${renderEquipPill(official.slots.ring)}
+                  ${renderEquipPill(effSlots.earring)}
+                  ${renderEquipPill(effSlots.ring)}
                 </div>
               </div>
             </div>
@@ -1040,6 +1090,15 @@
   // =========================================================================
   // 视图 04：副本与装备反查（装备反查 / 副本总表 / 套装与锻造速查）
   // =========================================================================
+
+  function renderSuddenDropSummary(dungeon, diff) {
+    // 同一突发危机池内，金色饰品之间、金色武器之间分别同率。
+    const goldIds = Object.keys(dungeon.drops).filter((id) => dungeon.drops[id].rarity === 5);
+    const accessory = E.getDropProb(dungeon, goldIds.find((id) => dungeon.drops[id].category !== 'weapon'), diff);
+    const weapon = E.getDropProb(dungeon, goldIds.find((id) => dungeon.drops[id].category === 'weapon'), diff);
+    const slotRateText = diff === 'lv70' ? `3位各 ${E.fmtPct(accessory.slot1, 2)}` : `Slot1 ${E.fmtPct(accessory.slot1, 2)}`;
+    return `${diff === 'lv70' ? 'Lv.70' : 'Lv.80'} 单件金色饰品期望 <strong>${E.fmtNum(accessory.expectedPerRun, 4)}</strong>（${slotRateText}）· 单把金色武器期望 <strong>${E.fmtNum(weapon.expectedPerRun, 3)}</strong>`;
+  }
 
   function renderArchiveView(state) {
     const sub = state.archiveSubTab || 'equip';
@@ -1206,7 +1265,7 @@
                   <button type="button" class="btn btn-sm" data-action="inspect-dungeon" data-dungeon="${esc(d.id)}">查看完整46件掉落</button>
                 </div>
                 <div class="search-item-meta">${esc(d.subName)}</div>
-                <div class="search-item-meta" style="margin-top:4px;">Lv.80 单件金色饰品期望 <strong>0.0352</strong>（Slot1 2.67%）· 单把金色武器期望 <strong>0.033</strong></div>
+                <div class="search-item-meta" style="margin-top:4px;">${renderSuddenDropSummary(d, diff)}</div>
               </div>
             `
               )
@@ -1347,7 +1406,7 @@
     if (prev.type === 'char') openCharModal(prev.args[0], opts);
     else if (prev.type === 'char-progress') openCharProgressModal(prev.args[0], opts);
     else if (prev.type === 'equip') openEquipModal(prev.args[0], opts);
-    else if (prev.type === 'dungeon') openDungeonModal(prev.args[0], opts);
+    else if (prev.type === 'dungeon') openDungeonModal(prev.args[0], { ...opts, showNon5: prev.showNon5 });
     else if (prev.type === 'slot') openSlotPickerModal(prev.args[0], prev.args[1], opts);
     else if (prev.type === 'save') openSaveModal(opts);
   }
@@ -1358,7 +1417,8 @@
     const state = S.getState();
     const inBox = state.boxChars.includes(charId);
     const inPlan = state.selectedChars.includes(charId);
-    const cs = state.charState[charId] || { buildId: 'official' };
+    const cs = state.charState[charId] || null;
+    const { baseBuild: curBuild, hasCustom } = getCharBuildMeta(charId, cs);
 
     const titleHtml = `
       <div class="char-modal-title">
@@ -1375,17 +1435,30 @@
 
     const buildsHtml = ch.builds
       .map((b) => {
-        const isCurrent = cs.buildId === b.id;
+        const isBaseMatch = curBuild && curBuild.id === b.id;
+        const isActiveExact = inPlan && isBaseMatch && !hasCustom;
+        const isBaseWithCustom = isBaseMatch && hasCustom;
+        const btnClass = isActiveExact ? 'btn-ok' : isBaseWithCustom ? '' : 'btn-primary';
+        const btnLabel = isActiveExact
+          ? '✓ 规划器当前方案'
+          : isBaseWithCustom
+            ? inPlan
+              ? '恢复此预设（清空自选）'
+              : '加入待刷并恢复此预设'
+            : inPlan
+              ? '切换为此方案'
+              : '加入待刷并使用此方案';
         return `
-          <div class="paper-card" style="${isCurrent ? 'border-color:var(--mark-gold);' : ''}">
+          <div class="paper-card" style="${isActiveExact ? 'border-color:var(--mark-gold);' : ''}">
             <div class="paper-card-hd">
               <div>
                 <strong>${esc(b.label)}</strong>
                 <span class="chip" style="margin-left:6px;">${esc(b.source)}</span>
+                ${isBaseWithCustom ? `<span class="chip" style="margin-left:4px;">当前含自选替换</span>` : ''}
                 <div class="search-item-meta">${esc(b.setNote)}</div>
               </div>
-              <button type="button" class="btn btn-sm ${isCurrent ? 'btn-ok' : 'btn-primary'}" data-action="modal-apply-build" data-char="${esc(charId)}" data-build="${esc(b.id)}">
-                ${isCurrent ? '✓ 当前采用方案' : '在规划器中使用此方案'}
+              <button type="button" class="btn btn-sm ${btnClass}" data-action="modal-apply-build" data-char="${esc(charId)}" data-build="${esc(b.id)}">
+                ${btnLabel}
               </button>
             </div>
             <div class="paper-card-bd" style="display:flex;flex-direction:column;gap:6px;">
@@ -1635,7 +1708,9 @@
       });
 
     const non5Count = allDrops.filter((item) => item.eq.rarity !== 5).length;
-    const visibleDrops = ui.dungeonModalShowNon5 ? allDrops : allDrops.filter((item) => item.eq.rarity === 5);
+    // 命中紫装时只展开本次详情，保留用户手动设置的显示偏好。
+    const showNon5 = opts?.showNon5 ?? ui.dungeonModalShowNon5;
+    const visibleDrops = showNon5 ? allDrops : allDrops.filter((item) => item.eq.rarity === 5);
 
     const rows = visibleDrops
       .map(
@@ -1663,13 +1738,13 @@
     const bodyHtml = `
       <div class="dungeon-modal-bar">
         <div class="search-item-meta">
-          ${esc(d.subName)}${d.pairedName ? ` · 对应${d.type === 'equip' ? '常规危机讨伐' : '装备副本'}：<strong>${esc(d.pairedName)}</strong>` : ''}
+          ${esc(d.subName)}${d.pairedName ? ` · 对应${d.type === 'equip' ? '常规危机讨伐' : '装备副本'}：<strong>${esc(pairedDungeonDisplayName(d, diff))}</strong>` : ''}
           · 当前显示 <strong>${visibleDrops.length}</strong> / ${allDrops.length} 件
         </div>
         ${
           non5Count > 0
-            ? `<label class="toggle-chip ${ui.dungeonModalShowNon5 ? 'active' : ''}">
-                <input type="checkbox" ${ui.dungeonModalShowNon5 ? 'checked' : ''} data-action="toggle-dungeon-modal-non5" data-dungeon="${esc(d.id)}" />
+            ? `<label class="toggle-chip ${showNon5 ? 'active' : ''}">
+                <input type="checkbox" ${showNon5 ? 'checked' : ''} data-action="toggle-dungeon-modal-non5" data-dungeon="${esc(d.id)}" />
                 <span>显示非金色（${non5Count} 件）</span>
               </label>`
             : `<span class="chip">仅含金色掉落</span>`
@@ -1685,7 +1760,7 @@
       </div>
     `;
 
-    openModal(titleHtml, bodyHtml, { type: 'dungeon', args: [dungeonId], label: displayName }, opts);
+    openModal(titleHtml, bodyHtml, { type: 'dungeon', args: [dungeonId], label: displayName, showNon5 }, opts);
   }
 
   function openSlotPickerModal(charId, slot, opts) {
@@ -1755,7 +1830,7 @@
       elSaveStatusDot.hidden = false;
       elSaveStatusTag.textContent = '同步中';
       elSaveStatusTag.hidden = false;
-      elSaveModalBtn.title = `正在写入本地存档文件 ${info.fileName}…`;
+      elSaveModalBtn.title = `正在同步本地存档文件 ${info.fileName}…`;
     } else if (info.bound && info.status === 'synced' && !info.dirty) {
       elSaveModalBtn.classList.add('is-synced');
       elSaveStatusDot.classList.add('dot-ok');
@@ -1763,6 +1838,13 @@
       elSaveStatusTag.textContent = '已同步';
       elSaveStatusTag.hidden = false;
       elSaveModalBtn.title = `已自动同步至本地文件：${info.fileName}（上次同步：${fmtBackupTime(info.lastBackupAt)}）`;
+    } else if (info.status === 'review') {
+      elSaveModalBtn.classList.add('is-dirty');
+      elSaveStatusDot.classList.add('dot-warn');
+      elSaveStatusDot.hidden = false;
+      elSaveStatusTag.textContent = '待确认';
+      elSaveStatusTag.hidden = false;
+      elSaveModalBtn.title = '当前进度已保存在浏览器，请确认是否更新绑定文件';
     } else if (info.bound && info.status === 'need-permission') {
       elSaveModalBtn.classList.add('is-warn');
       elSaveStatusDot.classList.add('dot-warn');
@@ -1776,9 +1858,9 @@
       elSaveModalBtn.classList.add('is-warn');
       elSaveStatusDot.classList.add('dot-err');
       elSaveStatusDot.hidden = false;
-      elSaveStatusTag.textContent = '同步失败';
+      elSaveStatusTag.textContent = info.conflict ? '同步冲突' : '同步暂停';
       elSaveStatusTag.hidden = false;
-      elSaveModalBtn.title = `写入 ${info.fileName} 失败：${info.lastError || '请重新绑定或手动导出'}`;
+      elSaveModalBtn.title = info.lastError || '请重新绑定或手动导出';
     } else if (info.dirty) {
       elSaveModalBtn.classList.add('is-dirty');
       elSaveStatusDot.classList.add('dot-warn');
@@ -1795,13 +1877,20 @@
     }
   }
 
+  function describeProgress(state) {
+    const count = Object.values(state.charState).reduce((n, cs) => n + cs.graduatedEquips.length, 0);
+    return `Box ${state.boxChars.length} 人 · 待刷 ${state.selectedChars.length} 人 · 毕业 ${count} 件`;
+  }
+
   function buildSaveSyncPanelHtml(info) {
     const backupNote = info.localSaveError
       ? `<strong style="color:var(--red)">${esc(info.localSaveError)}</strong>`
+      : info.status === 'review' ? '当前进度已保存在浏览器，文件自动同步已暂停。'
+      : info.lastError && info.bound ? '自动同步已暂停，当前进度可手动导出。'
       : info.lastBackupAt
         ? `上次备份：<strong>${esc(fmtBackupTime(info.lastBackupAt))}</strong>${info.dirty ? ' · <span style="color:var(--warn);font-weight:700;">此后有新改动未备份</span>' : ' · <span style="color:var(--ok);font-weight:700;">已是最新</span>'}`
         : info.dirty
-          ? `<span style="color:var(--warn);font-weight:700;">当前有尚未备份的存档数据</span>，建议绑定本地文件或下载 .json 备份，避免清理浏览器记录时丢失。`
+          ? `<span style="color:var(--warn);font-weight:700;">当前有尚未备份的存档数据</span>，建议绑定本地文件或导出存档，避免清理浏览器记录时丢失。`
           : `尚未进行过本地文件备份（当前无待备份的新改动）。`;
 
     if (!info.supported) {
@@ -1809,12 +1898,12 @@
         <section class="paper-card save-sync-card">
           <div class="paper-card-hd">
             <h3 class="paper-card-title">本地文件自动同步</h3>
-            <span class="chip">当前环境仅支持手动导出</span>
+            <span class="chip">当前环境支持手动备份</span>
           </div>
           <div class="paper-card-bd" style="display:flex;flex-direction:column;gap:6px;font-size:12.5px;">
             <div>${backupNote}</div>
             <div class="search-item-meta">
-              自动写入本地文件需要桌面端 <strong>Chrome / Edge</strong> 通过 <strong>HTTPS（如 GitHub Pages）或本地服务</strong>打开；双击本地 <code>file://</code> 或手机/Safari 浏览器请使用下方的「下载 .json 备份文件」手动存档（顶部「存档」按钮仍会为你提示未备份改动）。
+              当前浏览器无法自动同步本地文件。可用下方的「导出存档」保存 JSON，换设备后选择「导入存档」。
             </div>
           </div>
         </section>
@@ -1826,7 +1915,7 @@
     let detailHtml = `
       ${info.lastError ? `<div style="color:var(--red);font-size:12px;font-weight:600;">⚠ ${esc(info.lastError)}</div>` : ''}
       <div class="search-item-meta">
-        选择电脑上任意一个 <code>.json</code> 文件（也可放在 OneDrive / 坚果云目录）完成一次性绑定。绑定后每次增删 Box、待刷或勾选毕业，都会<strong>自动静默写入该本地文件</strong>，清理浏览器历史记录也不会丢。
+        选择电脑上任意一个 <code>.json</code> 文件（也可放在 OneDrive / 坚果云目录）完成一次性绑定。绑定后每次增删 Box、待刷或勾选毕业，都会<strong>自动静默写入该本地文件</strong>，遇到冲突会暂停并保留双方进度。
       </div>
       <div class="save-sync-actions">
         <button type="button" class="btn btn-primary" id="btnBindNewFile">绑定并保存到本地文件</button>
@@ -1839,13 +1928,15 @@
         badgeHtml = `<span class="chip chip-ok">● 自动同步已开启</span>`;
         stripeClass = 'accent-stripe-green';
       } else if (info.status === 'syncing') {
-        badgeHtml = `<span class="chip">正在写入…</span>`;
+        badgeHtml = `<span class="chip">正在同步…</span>`;
         stripeClass = 'accent-stripe-blue';
+      } else if (info.status === 'review') {
+        badgeHtml = '<span class="chip chip-warn">待确认</span>';
       } else if (info.status === 'need-permission') {
         badgeHtml = `<span class="chip chip-warn">需要授权续联</span>`;
         stripeClass = 'accent-stripe-amber';
       } else if (info.status === 'error') {
-        badgeHtml = `<span class="chip chip-warn">同步异常</span>`;
+        badgeHtml = `<span class="chip chip-warn">同步暂停</span>`;
         stripeClass = 'accent-stripe-amber';
       }
 
@@ -1855,19 +1946,30 @@
           ${info.lastError ? `<span style="color:var(--red);font-size:12px;">${esc(info.lastError)}</span>` : ''}
         </div>
         ${
-          info.status === 'need-permission'
+          info.status === 'review'
+            ? `<div><strong>${info.review === 'restore' ? '已恢复历史版本。' : info.review === 'import' ? '已导入存档。' : ''}</strong>是否用当前进度更新绑定文件？</div>`
+            : info.status === 'need-permission'
             ? `<div class="search-item-meta">出于浏览器安全策略，重新打开网页后需点击一次下方按钮重新授权，之后本页内的所有改动都会自动静默写入。</div>`
               : info.status === 'error'
                 ? ''
-                : `<div class="search-item-meta">此后每次改动都会自动静默覆写该文件；若在其他设备更新了此文件，可点「从本地文件重新读取」。</div>`
+                : `<div class="search-item-meta">每次写入前会先检查文件。其他设备更新后，可点「检查并同步」读取变化。</div>`
         }
+        ${info.conflict ? `<div class="search-item-meta">
+          浏览器 · ${describeProgress(S.getState())}<br>
+          文件 · ${describeProgress(JSON.parse(info.conflict.remote))}<br>
+          可从下方「历史版本」下载两份存档进行对比。
+        </div>` : ''}
         <div class="save-sync-actions">
+          ${info.conflict ? '<button type="button" class="btn btn-primary" id="btnKeepBrowser">保留浏览器进度</button>' : ''}
           ${
-            info.status === 'need-permission'
+            info.status === 'review'
+              ? `<button type="button" class="btn btn-primary" id="btnUpdateReviewedFile">更新本地文件</button>
+                 <button type="button" class="btn" id="btnDeferFile">暂不同步</button>`
+              : info.status === 'need-permission'
               ? `<button type="button" class="btn btn-primary" id="btnReauthFile">授权继续自动同步</button>`
-              : `<button type="button" class="btn btn-ok" id="btnSyncNowFile">立即写入一次</button>`
+              : `<button type="button" class="btn btn-ok" id="btnSyncNowFile" ${info.localSaveError ? 'disabled' : ''}>检查并同步</button>`
           }
-          <button type="button" class="btn" id="btnLoadBoundFile">从本地文件重新读取</button>
+          ${info.status === 'error' ? `<button type="button" class="btn" id="btnLoadBoundFile">${info.conflict ? '使用文件进度' : '从本地文件重新读取'}</button>` : ''}
           <button type="button" class="btn" id="btnBindNewFile">更换绑定文件</button>
           <button type="button" class="btn btn-ghost" id="btnUnbindFile">解除绑定</button>
         </div>
@@ -1877,7 +1979,7 @@
     return `
       <section class="paper-card save-sync-card ${stripeClass}">
         <div class="paper-card-hd">
-          <h3 class="paper-card-title">本地文件自动同步（防清浏览器丢失）</h3>
+          <h3 class="paper-card-title">本地文件自动同步</h3>
           ${badgeHtml}
         </div>
         <div class="paper-card-bd" style="display:flex;flex-direction:column;gap:8px;font-size:12.5px;">
@@ -1889,21 +1991,27 @@
   }
 
   function wireSaveSyncPanelEvents() {
-    const refreshPanelAndTextarea = () => {
-      const panel = document.getElementById('saveSyncPanel');
-      if (panel) {
-        panel.innerHTML = buildSaveSyncPanelHtml(S.getSyncStatus());
-        wireSaveSyncPanelEvents();
-      }
-      const ta = document.getElementById('saveJsonTextarea');
-      if (ta && document.activeElement !== ta) {
-        ta.value = S.exportJSON();
-      }
-      const summary = document.getElementById('saveSummaryMeta');
-      if (summary) {
-        const st = S.getState();
-        summary.innerHTML = `当前存档包含：<strong>${st.boxChars.length} 名</strong> Box 角色、<strong>${st.selectedChars.length} 名</strong> 待刷清单角色及所有部位进度。`;
-      }
+    const update = document.getElementById('btnUpdateReviewedFile');
+    if (update) update.onclick = async () => {
+      try {
+        const st = await S.updateReviewedFile();
+        showToast(`已更新「${st.fileName}」并恢复自动同步`);
+      } catch (err) { showToast(err.message); }
+    };
+    const defer = document.getElementById('btnDeferFile');
+    if (defer) defer.onclick = () => {
+      closeModal();
+      showToast('已保留浏览器进度，可稍后在存档管理中更新文件');
+    };
+
+    const keep = document.getElementById('btnKeepBrowser');
+    if (keep) keep.onclick = async () => {
+      try {
+        const result = await S.keepBrowserVersion((name) =>
+          window.confirm(`确定用浏览器进度覆盖「${name}」？两份进度均已保留在历史版本中。`));
+        if (!result) return;
+        showToast('已保留浏览器进度并同步文件');
+      } catch (err) { showToast(err.message); }
     };
 
     const btnBindNew = document.getElementById('btnBindNewFile');
@@ -1911,7 +2019,6 @@
       btnBindNew.onclick = async () => {
         try {
           const st = await S.bindNewLocalFile();
-          refreshPanelAndTextarea();
           showToast(`已绑定并写入本地文件「${st.fileName}」`);
         } catch (err) {
           if (err && err.name === 'AbortError') return;
@@ -1924,9 +2031,10 @@
     if (btnBindExisting) {
       btnBindExisting.onclick = async () => {
         try {
-          const res = await S.bindExistingLocalFile();
+          const res = await S.bindExistingLocalFile((name) =>
+            window.confirm(`确定使用「${name}」替换当前进度并绑定？原进度会保留在历史版本中。`));
           if (!res) return;
-          refreshPanelAndTextarea();
+          if (res.status.permission !== 'granted') return showToast('已读取文件，需要授权才能自动同步');
           showToast(
             res.loadedFromFile
               ? res.migrated
@@ -1946,7 +2054,6 @@
       btnReauth.onclick = async () => {
         try {
           const res = await S.reauthorizeLocalFile();
-          refreshPanelAndTextarea();
           if (res.action === 'restored') {
             showToast(
               res.migrated
@@ -1974,8 +2081,7 @@
       btnSyncNow.onclick = async () => {
         try {
           const st = await S.syncNowToBoundFile();
-          refreshPanelAndTextarea();
-          showToast(`已立即写入「${st.fileName}」`);
+          showToast(`已与「${st.fileName}」同步`);
         } catch (err) {
           if (err && err.name === 'AbortError') return;
           showToast((err && err.message) || '写入失败');
@@ -1987,8 +2093,9 @@
     if (btnLoadBound) {
       btnLoadBound.onclick = async () => {
         try {
-          const st = await S.loadFromBoundFile();
-          refreshPanelAndTextarea();
+          const st = await S.loadFromBoundFile((name) =>
+            window.confirm(`确定用「${name}」中的最新进度替换浏览器进度？原进度会保留在历史版本中。`));
+          if (!st) return;
           showToast(
             st.migrated
               ? `已从「${st.fileName}」读取并自动更新为新版存档格式`
@@ -2004,113 +2111,149 @@
     const btnUnbind = document.getElementById('btnUnbindFile');
     if (btnUnbind) {
       btnUnbind.onclick = async () => {
-        await S.unbindLocalFile();
-        refreshPanelAndTextarea();
+        try { await S.unbindLocalFile(); }
+        catch (err) { showToast(err.message); return; }
         showToast('已解除本地文件绑定（本地磁盘文件不会被删除）');
       };
     }
   }
 
+  function downloadSave(json, label) {
+    const url = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `ap-gear-archive-${label}-${new Date().toISOString().slice(0, 10)}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function refreshHistory() {
+    const panel = document.getElementById('saveHistory');
+    if (!panel?.open) return;
+    const list = panel.querySelector('#saveHistoryList');
+    try {
+      const records = await S.listHistory();
+      list.innerHTML = records.map((item) => `
+        <div class="save-sync-file-row">
+          <span>#${item.id} · ${esc(fmtBackupTime(item.at))} · ${esc(item.reason)}</span>
+          <div class="save-sync-actions">
+            <button class="btn" data-download-save="${item.id}">下载</button>
+            <button class="btn" data-restore-save="${item.id}">恢复</button>
+          </div>
+        </div>`).join('') || '还没有历史版本';
+    } catch (err) { list.textContent = err.message; }
+  }
+
+  function finishSave(message) {
+    const status = S.getSyncStatus();
+    if (status.localSaveError || status.notice) return showToast(status.localSaveError || status.notice);
+    if (status.status === 'review' && status.supported) {
+      const historyPanel = document.getElementById('saveHistory');
+      if (historyPanel) historyPanel.open = false;
+      elModalBody.scrollTop = 0;
+    } else {
+      closeModal();
+    }
+    showToast(message);
+  }
+
+  function wireHistory() {
+    const panel = document.getElementById('saveHistory');
+    panel.ontoggle = refreshHistory;
+    panel.onclick = async (event) => {
+      const { downloadSave: download, restoreSave: restore } = event.target.dataset;
+      try {
+        if (download) downloadSave((await S.getHistory(Number(download))).json, 'history-' + download);
+        if (restore && window.confirm('确定恢复此版本？会保留恢复前的进度并暂停文件自动写入。')) {
+          await S.restoreHistory(Number(restore));
+          finishSave('已恢复历史版本');
+        }
+      } catch (err) { showToast(err.message); }
+    };
+  }
+
   function openSaveModal(opts) {
-    const jsonStr = S.exportJSON();
     const state = S.getState();
     const sync = S.getSyncStatus();
-    const titleHtml = `<h2 class="modal-title">本地存档管理与自动同步</h2>`;
-    const manualOpenAttr = sync.supported ? '' : 'open';
+    const titleHtml = `<h2 class="modal-title">存档管理</h2>`;
     const bodyHtml = `
       <div class="search-item-meta" id="saveSummaryMeta">
         当前存档包含：<strong>${state.boxChars.length} 名</strong> Box 角色、<strong>${state.selectedChars.length} 名</strong> 待刷清单角色及所有部位进度。
       </div>
       <div id="saveSyncPanel">${buildSaveSyncPanelHtml(sync)}</div>
-      <details class="save-manual-details" ${manualOpenAttr}>
-        <summary class="save-manual-summary">
-          <span>手动导出 / 导入 JSON（换设备或不支持自动同步时使用）</span>
-        </summary>
+      <details class="save-manual-details" id="saveHistory">
+        <summary class="save-manual-summary">历史版本与恢复</summary>
         <div class="save-manual-body">
-          <div style="display:flex;flex-wrap:wrap;gap:8px;">
-            <button type="button" class="btn btn-primary" id="btnDownloadJson">下载 .json 备份文件</button>
-            <button type="button" class="btn" id="btnCopyJson">复制存档 JSON</button>
-            <label class="btn" style="cursor:pointer;">
-              导入 .json 文件
-              <input type="file" accept=".json,application/json" id="fileImportJson" hidden />
-            </label>
-          </div>
-          <div>
-            <div class="subsec-label"><span>存档 JSON 内容（也可直接粘贴后点下方「导入」）</span></div>
-            <textarea id="saveJsonTextarea" rows="8" style="width:100%;font-family:var(--f-mono);font-size:11.5px;padding:8px;background:var(--panel-soft);border:1px solid var(--line-strong);border-radius:3px;">${esc(jsonStr)}</textarea>
-          </div>
-          <div>
-            <button type="button" class="btn btn-ok" id="btnApplyImportJson">从文本框导入存档</button>
-          </div>
+          <div class="search-item-meta">进度有变化时每 5 分钟最多保存一次自动快照，保留最近 50 份。清空、导入、恢复或冲突时另存快照。清除网站数据会删除历史，请另存 JSON。</div>
+          <div id="saveHistoryList" style="max-height:16rem;overflow:auto"></div>
         </div>
       </details>
+      <section class="save-sync-file-row" aria-label="手动备份与迁移">
+        <div>
+          <strong>手动备份与迁移</strong>
+          <div class="search-item-meta">支持导入旧版 JSON 存档</div>
+        </div>
+        <div class="save-sync-actions">
+          <button type="button" class="btn btn-primary" id="btnDownloadJson">导出存档</button>
+          <button type="button" class="btn" id="btnImportJson">导入存档</button>
+          <input type="file" accept=".json,application/json" id="fileImportJson" hidden />
+        </div>
+      </section>
       <div style="display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;padding-top:4px;border-top:1px solid var(--line);">
-        <button type="button" class="btn btn-danger" id="btnResetProgress">清空待刷与进度</button>
+        <button type="button" class="btn btn-danger" id="btnResetProgress" ${sync.canResetProgress ? '' : 'disabled'}>清空待刷与进度</button>
         <button type="button" class="btn btn-danger" id="btnResetAll">恢复初始默认</button>
       </div>
     `;
     openModal(titleHtml, bodyHtml, { type: 'save', args: [], label: '存档管理' }, Object.assign({ resetHistory: true }, opts));
 
     wireSaveSyncPanelEvents();
+    wireHistory();
 
-    document.getElementById('btnCopyJson').onclick = () => {
-      const json = S.exportJSON();
-      navigator.clipboard?.writeText(json).then(
-        () => {
-          if (json === S.exportJSON()) S.markBackedUp('copy');
-          showToast('存档 JSON 已复制到剪贴板');
-        },
-        () => showToast('请手动选中文本框内容复制')
-      );
-    };
     document.getElementById('btnDownloadJson').onclick = () => {
-      const blob = new Blob([S.exportJSON()], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `ap-gear-archive-backup-${new Date().toISOString().slice(0, 10)}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
+      downloadSave(S.exportJSON(), 'backup');
       S.markBackedUp('download');
-      showToast('已下载 .json 备份文件');
+      showToast('已发起下载，请确认文件已保存');
     };
-    document.getElementById('fileImportJson').onchange = (e) => {
-      const file = e.target.files && e.target.files[0];
+
+    const fileInput = document.getElementById('fileImportJson');
+    document.getElementById('btnImportJson').onclick = () => fileInput.click();
+    fileInput.onchange = async () => {
+      const file = fileInput.files[0];
       if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        try {
-          const res = S.importJSON(String(reader.result));
-          const migrated = Boolean(res && res.migrated);
-          if (!S.getSyncStatus().bound && !migrated) S.markBackedUp('import');
-          closeModal();
-          showToast(migrated ? '存档导入成功，已自动升级为新版格式（可下载新备份）' : '存档导入成功！');
-        } catch (err) {
-          showToast(err instanceof SyntaxError ? '导入失败：JSON 格式无效' : err.message);
-        }
-      };
-      reader.readAsText(file);
-    };
-    document.getElementById('btnApplyImportJson').onclick = () => {
+      fileInput.value = '';
       try {
-        const res = S.importJSON(document.getElementById('saveJsonTextarea').value);
-        const migrated = Boolean(res && res.migrated);
-        if (!S.getSyncStatus().bound && !migrated) S.markBackedUp('import');
-        closeModal();
-        showToast(migrated ? '存档导入成功，已自动升级为新版格式（可下载新备份）' : '存档导入成功！');
+        const text = await file.text();
+        const bound = S.getSyncStatus().bound;
+        const warning = bound ? '绑定文件将暂停自动写入。' : '';
+        if (!window.confirm(`确定导入「${file.name}」并替换当前进度？原进度会保留在历史版本中。${warning}`)) return;
+        const { migrated } = S.importJSON(text);
+        await S.whenIdle();
+        finishSave(migrated ? '已导入并升级为新版格式' : '存档导入成功');
       } catch (err) {
-        showToast(err instanceof SyntaxError ? '导入失败：请检查 JSON 格式' : err.message);
+        showToast(err instanceof SyntaxError ? '导入失败：JSON 格式无效' : err.message);
       }
     };
-    document.getElementById('btnResetProgress').onclick = () => {
-      S.resetProgressOnly();
-      closeModal();
-      showToast('已清空待刷清单与部位打勾进度（保留 Box）');
+    document.getElementById('btnResetProgress').onclick = async () => {
+      const sync = S.getSyncStatus();
+      const fileWarn =
+        sync.bound
+          ? `\n\n注意：下次同步时也会更新绑定文件「${sync.fileName}」。`
+          : '';
+      if (!window.confirm(`确定要清空待刷清单和所有装备的毕业进度吗？将保留「我的 Box」、配装方案和自选装备。${fileWarn}`)) return;
+      if (!S.resetProgressOnly()) return showToast('浏览器存档异常，请先导出进度并恢复存档。');
+      await S.whenIdle();
+      finishSave('已清空待刷清单和毕业进度，保留 Box 和配装');
     };
-    document.getElementById('btnResetAll').onclick = () => {
+    document.getElementById('btnResetAll').onclick = async () => {
+      const sync = S.getSyncStatus();
+      const fileWarn =
+        sync.bound
+          ? `\n\n注意：下次同步时也会清空绑定文件「${sync.fileName}」。`
+          : '';
+      if (!window.confirm(`确定要恢复初始默认配置吗？这会清空「我的 Box」、待刷清单、全部配装与毕业进度。${fileWarn}`)) return;
       S.resetAll();
-      closeModal();
-      showToast('已恢复初始默认配置');
+      await S.whenIdle();
+      finishSave('已恢复初始默认配置');
     };
   }
 
@@ -2163,16 +2306,23 @@
         .join('');
     }
     if (dungeons.length) {
+      const diff = S.getState().difficulty;
       html += `<div class="search-group-title">副本 / 首领</div>`;
       html += dungeons
-        .map(
-          (d) => `
+        .map((d) => {
+          const displayName = dungeonDisplayName(d, diff);
+          const altName = diff === 'lv70' ? d.name : d.lv70Name;
+          const altSuffix =
+            altName && altName !== displayName && altName.toLowerCase().includes(q)
+              ? ` · ${diff === 'lv70' ? 'Lv.80' : 'Lv.70'}：${altName}`
+              : '';
+          return `
           <button type="button" class="search-item" data-search-type="dungeon" data-id="${esc(d.id)}">
-            <span><strong>${esc(d.name)}</strong></span>
-            <span class="search-item-meta">${esc(d.typeLabel)}${d.boss ? ' · ' + esc(d.boss) : ''}</span>
+            <span><strong>${esc(displayName)}</strong></span>
+            <span class="search-item-meta">${esc(d.typeLabel)}${d.boss ? ' · ' + esc(d.boss) : ''}${esc(altSuffix)}</span>
           </button>
-        `
-        )
+        `;
+        })
         .join('');
     }
 
@@ -2188,8 +2338,17 @@
   // 主渲染入口 & 事件委托
   // =========================================================================
 
+  let lastRenderedTab = null;
+
   function render() {
     const state = S.getState();
+    const preservedScrolls = {};
+    if (lastRenderedTab === state.activeTab) {
+      for (const id of ['plannerCharGrid', 'compareEquipGrid']) {
+        const el = document.getElementById(id);
+        if (el) preservedScrolls[id] = el.scrollTop;
+      }
+    }
 
     // 同步主题与顶部控件状态
     document.documentElement.setAttribute('data-theme', state.theme || 'light');
@@ -2198,14 +2357,16 @@
     document.querySelectorAll('.diff-btn').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.diff === state.difficulty);
     });
+    if (!elSearchDropdown.hidden) renderGlobalSearch(elSearchInput.value);
 
     document.querySelectorAll('.nav-tab').forEach((tab) => {
       tab.classList.toggle('active', tab.dataset.tab === state.activeTab);
     });
 
     const demand = E.collectDemand(state);
-    elNavDemandBadge.textContent = String(demand.itemList.length);
-    elNavDemandBadge.classList.toggle('zero', demand.itemList.length === 0);
+    elNavDemandBadge.textContent = String(demand.totalCount);
+    elNavDemandBadge.classList.toggle('zero', demand.totalCount === 0);
+    elNavDemandBadge.title = `待刷装备：${demand.itemList.length} 种，共 ${demand.totalCount} 件`;
     elNavBoxBadge.textContent = `Box ${state.boxChars.length}`;
 
     if (state.activeTab === 'planner') {
@@ -2216,6 +2377,12 @@
       elMain.innerHTML = renderCharactersView(state);
     } else {
       elMain.innerHTML = renderArchiveView(state);
+    }
+
+    lastRenderedTab = state.activeTab;
+    for (const [id, top] of Object.entries(preservedScrolls)) {
+      const el = document.getElementById(id);
+      if (el) el.scrollTop = top;
     }
 
     if (!elModalBackdrop.hidden && currentModal && currentModal.type === 'char-progress') {
@@ -2332,7 +2499,7 @@
         openEquipModal(target.dataset.eq);
         break;
       case 'inspect-dungeon':
-        openDungeonModal(target.dataset.dungeon);
+        openDungeonModal(target.dataset.dungeon, { showNon5: target.hasAttribute('data-show-non5') || ui.dungeonModalShowNon5 });
         break;
       case 'open-slot-picker':
         openSlotPickerModal(target.dataset.char, target.dataset.slot);
@@ -2350,14 +2517,28 @@
         else closeModal();
         showToast('已恢复为当前预设推荐装备');
         break;
-      case 'modal-apply-build':
-        S.setCharBuild(target.dataset.char, target.dataset.build);
-        if (!S.getState().selectedChars.includes(target.dataset.char)) {
-          S.toggleSelectedChar(target.dataset.char);
+      case 'modal-apply-build': {
+        const charId = target.dataset.char;
+        const buildId = target.dataset.build;
+        const st = S.getState();
+        const inPlan = st.selectedChars.includes(charId);
+        const { baseBuild, hasCustom } = getCharBuildMeta(charId, st.charState[charId]);
+        const isBaseMatch = baseBuild && baseBuild.id === buildId;
+
+        if (inPlan && isBaseMatch && !hasCustom) {
+          showToast('当前规划器已采用此方案');
+          break;
         }
-        openCharModal(target.dataset.char, { replace: true });
-        showToast('已应用该配装方案到规划器');
+        if (hasCustom || !isBaseMatch) {
+          S.setCharBuild(charId, buildId);
+        }
+        if (!inPlan) {
+          S.toggleSelectedChar(charId);
+        }
+        openCharModal(charId, { replace: true });
+        showToast(isBaseMatch && hasCustom ? '已恢复该预设方案并清空自选部位' : '已应用该配装方案到规划器');
         break;
+      }
       case 'modal-toggle-box':
         S.toggleBoxChar(target.dataset.char);
         openCharModal(target.dataset.char, { replace: true });
@@ -2372,17 +2553,14 @@
       case 'clear-compare-items':
         S.setCompareItems([]);
         break;
-      case 'compare-load-char-all': {
-        const ch = D.CHAR_MAP[target.dataset.char];
-        if (ch) {
-          S.setCompareItems(D.SLOT_ORDER.map((sl) => ch.builds[0].slots[sl]));
-        }
-        break;
-      }
+      case 'compare-load-char-all':
       case 'compare-load-char-acc': {
-        const ch = D.CHAR_MAP[target.dataset.char];
-        if (ch) {
-          S.setCompareItems([ch.builds[0].slots.earring, ch.builds[0].slots.ring]);
+        const charId = target.dataset.char;
+        if (D.CHAR_MAP[charId]) {
+          const st = S.getState();
+          const effSlots = E.getEffectiveCharSlots(charId, st.charState[charId]);
+          const slots = act === 'compare-load-char-acc' ? ['earring', 'ring'] : D.SLOT_ORDER;
+          S.setCompareItems([...st.compareItems, ...slots.map((sl) => effSlots[sl])]);
         }
         break;
       }
@@ -2481,7 +2659,7 @@
     render();
     const next = elMain.querySelector(`[data-action="${action}"]`);
     if (next) {
-      next.focus();
+      next.focus({ preventScroll: true });
       next.setSelectionRange(selectionStart, selectionEnd);
     }
   }
@@ -2543,9 +2721,17 @@
 
   // 订阅状态变更与本地同步状态，首次渲染
   let lastNotifiedMissingErr = '';
-  S.subscribe(render);
+  S.subscribe(() => {
+    render();
+    const summary = document.getElementById('saveSummaryMeta');
+    if (summary) summary.textContent = describeProgress(S.getState());
+  });
+  let lastNotice = '';
   S.subscribeSync((info) => {
     updateSaveStatusUI(info);
+    if (info.notice && info.notice !== lastNotice) showToast(info.notice);
+    lastNotice = info.notice;
+    refreshHistory();
     if (!info.bound && info.lastError && info.lastError !== lastNotifiedMissingErr) {
       lastNotifiedMissingErr = info.lastError;
       if (elModalBackdrop.hidden || !currentModal || currentModal.type !== 'save') {
@@ -2555,6 +2741,8 @@
       lastNotifiedMissingErr = '';
     }
     if (!elModalBackdrop.hidden && currentModal && currentModal.type === 'save') {
+      const reset = document.getElementById('btnResetProgress');
+      if (reset) reset.disabled = !info.canResetProgress;
       const panel = document.getElementById('saveSyncPanel');
       if (panel) {
         panel.innerHTML = buildSaveSyncPanelHtml(info);

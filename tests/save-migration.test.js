@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const { boot: bootStore, save, key, first, second } = require('./store-fixture');
+const { primary, boot: bootStore, save, key, first, second } = require('./store-fixture');
 
 // 按页面脚本顺序加载，确保迁移模块在首次读取 localStorage 前已经就绪。
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
@@ -13,7 +13,7 @@ const boot = (options) => bootStore({ ...options, scripts });
 test('浏览器为空时先恢复文件，升级 v1 至 v3', async () => {
   for (const version of [1, 2, 3, 4]) {
     const { store, disk, storage } = await boot({ text: save([first], version) });
-    assert.deepEqual(JSON.parse(storage[key]).boxChars, [first]);
+    assert.deepEqual(JSON.parse(primary(storage)).boxChars, [first]);
     assert.deepEqual(JSON.parse(disk.text).boxChars, [first]);
     assert.equal(JSON.parse(disk.text).version, 4);
     assert.equal(disk.writes, version < 4 ? 1 : 0);
@@ -37,7 +37,7 @@ test('旧版按当前模式迁移毕业状态，新存档记录毕业装备 ID',
     assert.equal('owned' in saved.charState[first], false);
     assert.equal('starMode' in saved, false);
     assert.equal('stars' in saved.charState[first], false);
-    assert.deepEqual(JSON.parse(storage[key]), saved);
+    assert.deepEqual(JSON.parse(primary(storage)), saved);
     assert.equal(store.importJSON(disk.text).migrated, false);
     assert.equal(engine.collectDemand(store.getState()).itemList.length, 4);
   }
@@ -77,13 +77,15 @@ test('v1 社区配装的毕业记录归原装备，v3 自选装备优先于预�
 test('浏览器存档一次性升级，重新打开后不重复升级', async () => {
   const storage = { [key]: save([first], 2) };
   const { store } = await boot({ bound: false, storage });
-  assert.equal(JSON.parse(storage[key]).version, 4);
-  assert.deepEqual(JSON.parse(storage[key]).boxChars, [first]);
+  assert.equal(JSON.parse(primary(storage)).version, 4);
+  assert.deepEqual(JSON.parse(primary(storage)).boxChars, [first]);
   assert.equal(store.getSyncStatus().localSaveError, '');
-  const upgraded = storage[key];
+  assert.equal(storage[key], save([first], 2));
+  const upgraded = primary(storage);
   const reopened = await boot({ storage, text: upgraded });
   assert.equal(reopened.disk.writes, 0);
-  assert.equal(storage[key], upgraded);
+  assert.equal(primary(storage), upgraded);
+  assert.equal((await reopened.store.listHistory()).length, 1);
 });
 
 test('旧版字段错误或转换后不符合当前格式时，导入失败并保留原存档', async () => {
@@ -101,15 +103,15 @@ test('旧版字段错误或转换后不符合当前格式时，导入失败并�
   }
   await tick();
   assert.equal(store.exportJSON(), before);
-  assert.deepEqual(JSON.parse(storage[key]), JSON.parse(before));
+  assert.deepEqual(JSON.parse(primary(storage)), JSON.parse(before));
   assert.equal(disk.writes, 0);
 });
 
 test('旧版同步记录只沿用文件同步的快照，忽略复制或下载的快照', async () => {
   const metaKey = 'ap_equip_planner_backup_meta_v1';
   const text = save([first]);
-  const { storage } = await boot({ text });
-  const { lastSnapshot } = JSON.parse(storage[metaKey]);
+  const { db } = await boot({ text });
+  const lastSnapshot = db.head.binding.base;
   for (const lastMethod of ['file-sync', 'copy', 'download']) {
     const local = { [key]: save([first, second]), [metaKey]: JSON.stringify({ lastSnapshot, lastMethod }) };
     const { store, disk } = await boot({ text, storage: local });

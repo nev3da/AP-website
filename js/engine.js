@@ -67,7 +67,8 @@ window.AP_ENGINE = (function () {
       return b.eq.rarity - a.eq.rarity;
     });
 
-    return { itemsMap, itemList, bySlotCount, charSummaries };
+    const totalCount = Object.values(bySlotCount).reduce((sum, count) => sum + count, 0);
+    return { itemsMap, itemList, totalCount, bySlotCount, charSummaries };
   }
 
   /**
@@ -414,7 +415,7 @@ window.AP_ENGINE = (function () {
   /**
    * 构建三轨协同刷取规划（体力装备本 + 晶钥石常规危机 + 异辉晶钥石突发危机 + 低效预警）
    */
-  function buildFullPlan(state, demand = collectDemand(state)) {
+  function buildFullPlan(state, demand = collectDemand(state), solutionIdx = 0) {
     const boxSet = new Set(state.boxChars || []);
     const difficulty = state.difficulty || 'lv80';
     const opts = {
@@ -474,22 +475,25 @@ window.AP_ENGINE = (function () {
         return b.boxByproductCharCount - a.boxByproductCharCount;
       });
 
-    // 5. 低效刷取 & 织造图谱定向锻造预警
+    // 5. 集合覆盖与排行榜共用当前方案。需求变化后，原序号可能超出可选范围。
+    const solutions = equipFullCover.solutions;
+    const activeSolution = solutions[Math.max(0, Math.min(solutionIdx, solutions.length - 1))];
     const warnings = [];
-    if (equipFullCover.solutions.length > 0) {
-      equipFullCover.solutions[0].dungeons.forEach((ev) => {
-        // 如果某个装备副本仅仅为了 1 件饰品而刷（且没有上装/下装/武器需求），掉率极低！
+    if (activeSolution) {
+      activeSolution.dungeons.forEach((ev) => {
+        // 仅命中饰品且合计单次期望过低时预警。
         const onlyAccessories = ev.matchedItems.every((m) => m.eq.slot === 'earring' || m.eq.slot === 'ring');
         if (onlyAccessories && ev.totalExpectedDrops < (difficulty === 'lv80' ? 0.11 : 0.045)) {
           const pairedCrisis = D.DUNGEON_MAP[ev.dungeon.pairedDungeonId];
+          const pairedCrisisName = pairedCrisis ? (difficulty === 'lv80' ? pairedCrisis.name : pairedCrisis.lv70Name) : '';
           warnings.push({
             type: 'dilution',
             dungeonName: ev.dungeon.name,
             items: ev.matchedItems.map((m) => m.eq.name),
             expectedPerRun: ev.totalExpectedDrops,
-            pairedCrisisName: pairedCrisis ? (difficulty === 'lv80' ? pairedCrisis.name : pairedCrisis.lv70Name) : '',
+            pairedCrisisName,
             pairedBoss: pairedCrisis ? pairedCrisis.boss : '',
-            message: `「${ev.dungeon.name}」在你的目标中仅命中 ${ev.matchedItems.length} 件饰品（装备本单次期望仅 ${(ev.totalExpectedDrops * 100).toFixed(2)}%）。建议不要单用体力死磕，优先用晶钥石刷对应常规危机讨伐「${pairedCrisis ? pairedCrisis.name : ''}」（饰品掉率高 2.67 倍），或用「织造图谱」定向锻造！`
+            message: `「${ev.dungeon.name}」在你的目标中仅命中 ${ev.matchedItems.length} 件饰品（装备本单次期望仅 ${fmtNum(ev.totalExpectedDrops, 3)} 件）。建议不要单用体力死磕，优先用晶钥石刷对应常规危机讨伐「${pairedCrisisName}」（饰品单次期望为装备本的 2.67 倍），或用「织造图谱」定向锻造！`
           });
         }
       });
@@ -499,6 +503,7 @@ window.AP_ENGINE = (function () {
       demand,
       difficulty,
       equipFullCover,
+      activeSolution,
       armorEquipCover,
       coveredByArmorPlan: Array.from(coveredByArmorPlan),
       uncoveredAccWepIds,
@@ -549,12 +554,12 @@ window.AP_ENGINE = (function () {
       });
 
     // 标记最佳掉率 & 最佳 Box 副产物
-    const maxExpected = results.length > 0 ? Math.max(...results.map((r) => r.totalExpectedDrops)) : 0;
+    const maxHitProb = Math.max(0, ...results.map((r) => r.atLeastOneHitProb));
     const maxBoxByproduct = results.length > 0 ? Math.max(...results.map((r) => r.boxByproductCharCount)) : 0;
 
     const enriched = results.map((r) => {
       const badges = [];
-      if (r.totalExpectedDrops >= maxExpected - 1e-6 && maxExpected > 0) {
+      if (maxHitProb > 0 && r.atLeastOneHitProb >= maxHitProb - 1e-6) {
         badges.push({ type: 'best-rate', text: '最高单次掉率' });
       }
       if (r.boxByproductCharCount === maxBoxByproduct && maxBoxByproduct > 0) {
@@ -562,7 +567,7 @@ window.AP_ENGINE = (function () {
       }
       if (r.dungeon.type === 'crisis') {
         const hasAcc = r.matchedItems.some((m) => m.eq.slot === 'earring' || m.eq.slot === 'ring');
-        if (hasAcc) badges.push({ type: 'multiplier', text: '饰品掉率 2.67× 装备本' });
+        if (hasAcc) badges.push({ type: 'multiplier', text: '饰品单次期望 2.67× 装备本' });
       }
       if (r.dungeon.type === 'equip') {
         const hasArmor = r.matchedItems.some((m) => m.eq.slot === 'top' || m.eq.slot === 'bottom');
