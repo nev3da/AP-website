@@ -2465,34 +2465,39 @@
     }
   });
 
-  document.addEventListener('input', (e) => {
-    const t = e.target;
-    const act = t.dataset.action;
-    if (act === 'compare-search-input') {
-      ui.compareSearch = t.value;
-      render();
-      const input = document.querySelector('[data-action="compare-search-input"]');
-      if (input) {
-        input.focus();
-        input.setSelectionRange(t.value.length, t.value.length);
-      }
-    } else if (act === 'char-search-input') {
-      ui.charSearch = t.value;
-      render();
-      const input = document.querySelector('[data-action="char-search-input"]');
-      if (input) {
-        input.focus();
-        input.setSelectionRange(t.value.length, t.value.length);
-      }
-    } else if (act === 'arch-eq-search') {
-      ui.archEqSearch = t.value;
-      render();
-      const input = document.querySelector('[data-action="arch-eq-search"]');
-      if (input) {
-        input.focus();
-        input.setSelectionRange(t.value.length, t.value.length);
-      }
+  const searchFields = {
+    'compare-search-input': 'compareSearch',
+    'char-search-input': 'charSearch',
+    'arch-eq-search': 'archEqSearch'
+  };
+
+  function updateSearch(input) {
+    const action = input.dataset.action;
+    const field = searchFields[action];
+    if (!field || ui[field] === input.value) return;
+
+    const { selectionStart, selectionEnd } = input;
+    ui[field] = input.value;
+    render();
+    const next = elMain.querySelector(`[data-action="${action}"]`);
+    if (next) {
+      next.focus();
+      next.setSelectionRange(selectionStart, selectionEnd);
     }
+  }
+
+  // render() 会替换输入框，输入法选词期间须保留原节点。
+  let composingInput = null;
+  elMain.addEventListener('compositionstart', (e) => {
+    composingInput = e.target;
+  });
+  elMain.addEventListener('compositionend', (e) => {
+    composingInput = null;
+    updateSearch(e.target);
+  });
+  elMain.addEventListener('input', (e) => {
+    if (e.isComposing || e.target === composingInput) return;
+    updateSearch(e.target);
   });
 
   // 顶部静态控件绑定
