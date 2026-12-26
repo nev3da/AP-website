@@ -1421,6 +1421,161 @@ a {
   background: rgba(143, 103, 23, 0.08);
 }
 
+/* 三轨协同：装备反查与按角色毕业 */
+.track-advice .paper-card-hd,
+.track-advice .subsec-label {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.track-advice .hit-item-row {
+  position: relative;
+  padding: 9px 10px;
+}
+
+.track-advice .hit-item-left {
+  width: 100%;
+  gap: 7px;
+}
+
+.track-advice .hit-item-top {
+  padding-right: 42px;
+  min-height: 24px;
+}
+
+.track-advice .hit-item-row > .btn {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+}
+
+.track-advice .hit-owners { gap: 5px 6px; }
+
+.track-piece {
+  position: relative;
+  display: inline-flex;
+  min-height: 26px;
+  max-width: 100%;
+  line-height: 1.45;
+  background: var(--surface);
+  border-radius: var(--r-chip);
+}
+
+.track-piece .eq-pill {
+  gap: 3px;
+  padding: 2px 5px;
+  border-radius: var(--r-chip) 0 0 var(--r-chip);
+  white-space: normal;
+  line-height: inherit;
+}
+
+.track-piece .eq-pill small,
+.track-piece .slot-tag {
+  font-weight: 500;
+  opacity: .9;
+  white-space: nowrap;
+}
+
+.track-piece .eq-pill small { font-size: 11px; }
+.track-piece .eq-pill:hover,
+.track-piece .eq-pill:focus-visible { border-color: currentColor; }
+.track-piece .eq-pill:hover b,
+.track-piece .eq-pill:focus-visible b { text-decoration: underline; text-underline-offset: 2px; }
+
+.track-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+  border: 1px solid color-mix(in srgb, var(--ok) 32%, transparent);
+  border-left: none;
+  padding: 2px 5px;
+  background: var(--ok-bg);
+  color: var(--ok);
+  font-size: 11.5px;
+  font-weight: 600;
+  border-radius: 0 var(--r-chip) var(--r-chip) 0;
+}
+
+.track-done span { font-size: 10.5px; font-weight: 500; }
+.track-done:hover,
+.track-done[aria-expanded="true"] { color: var(--surface); background: var(--ok); }
+
+#trackOwnerPicker {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 5px);
+  right: 0;
+  width: min(228px, 100vw - 16px);
+  max-height: min(40vh, 320px);
+  overflow-y: auto;
+  padding: 6px;
+  color: var(--ink);
+  font-size: 13px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-card);
+  box-shadow: var(--shadow-md);
+}
+
+#trackOwnerPicker.above { top: auto; bottom: calc(100% + 5px); }
+
+.track-picker-head,
+.track-owner,
+.track-feedback {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.track-picker-head {
+  padding: 3px 6px 6px;
+  font-weight: 700;
+  border-bottom: 1px solid var(--line);
+}
+
+#trackOwnerPicker button,
+.track-feedback button { border: none; background: transparent; }
+.track-picker-head button { padding: 0 5px; font-size: 17px; color: var(--muted); }
+.track-owner { width: 100%; padding: 8px 9px; border-radius: var(--r-chip); }
+#trackOwnerPicker .track-owner:hover { background: var(--ok-bg); }
+.track-owner span,
+.track-feedback button { color: var(--ok); font-weight: 700; font-size: 12px; }
+
+.track-feedback {
+  position: sticky;
+  bottom: 0;
+  z-index: 4;
+  margin-top: -16px;
+  padding: 8px;
+  justify-content: center;
+  flex-wrap: wrap;
+  font-size: 12px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+}
+
+.track-feedback button:hover { text-decoration: underline; }
+
+@media (max-width: 680px) {
+  .track-advice .paper-card-bd,
+  .track-advice .track-panel,
+  .track-advice .paper-card-hd { padding: 10px; }
+  .track-advice .segmented button { padding: 6px 8px; }
+  .track-advice .subsec-label span + span { display: none; }
+  .track-advice .sudden-card > div { flex-wrap: wrap; }
+  .track-piece { min-height: 29px; }
+}
+
+@media (max-width: 390px) {
+  .track-advice .paper-card-title { font-size: 14px; }
+  .track-advice .segmented button { font-size: 11px; padding: 6px; }
+  .track-advice .track-title { font-size: 13px; }
+  .track-advice .track-panel,
+  .track-advice .paper-card-bd { padding: 7px; }
+}
+
 /* ==========================================================================
    02 · 单件比对与副产物
    ========================================================================== */

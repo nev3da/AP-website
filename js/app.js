@@ -235,7 +235,7 @@
         const ownersHtml = m.owners
           .map((o) => {
             const doneBtn = opts.showMarkDone
-              ? `<button type="button" class="btn btn-sm btn-ok" style="padding:1px 5px;margin-left:3px;" data-action="mark-graduated" data-char="${esc(o.charId)}" data-slot="${esc(o.slot)}" title="标记 ${esc(o.charName)} 的此部位已毕业">✓毕业</button>`
+              ? `<button type="button" class="btn btn-sm btn-ok" style="padding:1px 5px;margin-left:3px;" data-action="mark-graduated" data-char="${esc(o.charId)}" data-slot="${esc(o.slot)}" data-eq="${esc(m.eqId)}" title="标记 ${esc(o.charName)} 的此部位已毕业">✓毕业</button>`
               : '';
             return `<span class="hit-owner-tag"><button type="button" class="slot-eq-btn" style="font-size:11px;" data-action="inspect-char" data-char="${esc(o.charId)}">${esc(o.charName)}</button>${doneBtn}</span>`;
           })
@@ -360,6 +360,78 @@
   // =========================================================================
   // 视图 01：多角色刷取规划（核心功能 ② + 双轨协同 + 本地打勾）
   // =========================================================================
+
+  function renderTrackItem(m, showProbability = false) {
+    const { eq, owners } = m;
+    const multiple = owners.length > 1;
+    const names = owners.map((o) => o.charName).join('、');
+    const probability = showProbability ? `<small>(${E.fmtPct(m.prob.atLeastOneProb, 1)})</small>` : '';
+    const action = multiple
+      ? 'data-action="pick-track-owner" aria-haspopup="dialog" aria-expanded="false"'
+      : `data-action="graduate-track" data-char="${esc(owners[0].charId)}"`;
+    return `
+      <span class="track-piece">
+        <button type="button" class="eq-pill r${eq.rarity}" data-action="inspect-equip" data-eq="${esc(eq.id)}" title="查看${esc(eq.name)}的属性、适用角色与掉落途径">
+          <span class="slot-tag">[${D.SLOTS[eq.slot].short}]</span>
+          <b class="eq-pill-name">${esc(eq.name)}</b>${probability}
+        </button>
+        <button type="button" class="track-done" ${action} data-eq="${esc(eq.id)}" title="待刷：${esc(names)}"
+          aria-label="${esc(eq.name)} · ${multiple ? '选择毕业角色' : '标记 ' + esc(names) + ' 毕业'}">
+          ✓毕业${multiple ? `<span>· ${owners.length}人 ▾</span>` : ''}
+        </button>
+      </span>
+    `;
+  }
+
+  function closeTrackPicker(restoreFocus = false) {
+    const picker = document.getElementById('trackOwnerPicker');
+    if (!picker) return;
+    const trigger = picker.previousElementSibling;
+    trigger.setAttribute('aria-expanded', 'false');
+    picker.remove();
+    if (restoreFocus) trigger.focus({ preventScroll: true });
+  }
+
+  function toggleTrackPicker(trigger) {
+    const open = trigger.getAttribute('aria-expanded') === 'true';
+    closeTrackPicker();
+    if (open) return;
+    const item = E.collectDemand(S.getState()).itemsMap[trigger.dataset.eq];
+    if (!item) return;
+    const picker = document.createElement('span');
+    picker.id = 'trackOwnerPicker';
+    picker.setAttribute('role', 'dialog');
+    picker.setAttribute('aria-label', `${item.eq.name} · 选择毕业角色`);
+    picker.innerHTML = `
+      <span class="track-picker-head">${esc(item.eq.name)} · 选择毕业角色
+        <button type="button" data-action="close-track-picker" aria-label="关闭">×</button>
+      </span>
+      ${item.owners.map((o) => `
+        <button type="button" class="track-owner" data-action="graduate-track" data-char="${esc(o.charId)}" data-eq="${esc(item.eqId)}">
+          ${esc(o.charName)}<span>✓毕业</span>
+        </button>`).join('')}
+    `;
+    trigger.after(picker);
+    trigger.setAttribute('aria-expanded', 'true');
+    const rect = trigger.getBoundingClientRect();
+    if (rect.right < picker.offsetWidth + 8) picker.style.right = `${rect.right - picker.offsetWidth - 8}px`;
+    if (window.innerHeight - rect.bottom < picker.offsetHeight + 8 && rect.top > window.innerHeight - rect.bottom) {
+      picker.classList.add('above');
+    }
+    picker.querySelector('.track-owner').focus({ preventScroll: true });
+  }
+
+  // 规划结果共用撤销记录，切换覆盖方案与排行榜时保留，其他存档变更时清空。
+  const graduationHistory = [];
+  let keepGraduationHistory = false;
+  function withGraduationHistory(update) {
+    keepGraduationHistory = true;
+    try {
+      update();
+    } finally {
+      keepGraduationHistory = false;
+    }
+  }
 
   function renderPlannerView(state, demand) {
     const plan = E.buildFullPlan(state, demand, ui.plannerSolutionIdx);
@@ -581,12 +653,12 @@
                     <div class="hit-item-row">
                       <div class="hit-item-left">
                         <div class="hit-item-top">
-                          <strong>${esc(d.name)}</strong>
+                          <strong><button type="button" class="dungeon-title-btn" ${dungeonDetailAttrs(ev)}>${esc(d.name)}</button></strong>
                           <span class="chip chip-equip">命中 ${ev.hitCount} 件</span>
                           <span class="prob-badge">期望 ${E.fmtNum(ev.totalExpectedDrops, 3)}</span>
                         </div>
                         <div class="hit-owners">
-                          ${ev.matchedItems.map((m) => `<span class="hit-owner-tag">${D.SLOTS[m.eq.slot].short}·${esc(m.eq.name)}</span>`).join('')}
+                          ${ev.matchedItems.map((m) => renderTrackItem(m)).join('')}
                         </div>
                       </div>
                       <button type="button" class="btn btn-sm" ${dungeonDetailAttrs(ev)}>详表</button>
@@ -615,12 +687,12 @@
                     <div class="hit-item-row">
                       <div class="hit-item-left">
                         <div class="hit-item-top">
-                          <strong>${esc(dungeonDisplayName(d, diff))}</strong>
+                          <strong><button type="button" class="dungeon-title-btn" ${dungeonDetailAttrs(ev)}>${esc(dungeonDisplayName(d, diff))}</button></strong>
                           <span class="chip chip-crisis">${esc(d.boss)}</span>
                           <span class="prob-badge">期望 ${E.fmtNum(ev.totalExpectedDrops, 3)}</span>
                         </div>
                         <div class="hit-owners">
-                          ${ev.matchedItems.map((m) => `<span class="hit-owner-tag">${D.SLOTS[m.eq.slot].short}·${esc(m.eq.name)} (${E.fmtPct(m.prob.atLeastOneProb, 1)})</span>`).join('')}
+                          ${ev.matchedItems.map((m) => renderTrackItem(m, true)).join('')}
                         </div>
                       </div>
                       <button type="button" class="btn btn-sm" ${dungeonDetailAttrs(ev)}>详表</button>
@@ -646,7 +718,7 @@
             return `
               <div class="sudden-card ${isWin ? 'winner' : ''}">
                 <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;margin-bottom:4px;">
-                  <strong>${esc(dungeonDisplayName(d, diff))}</strong>
+                  <strong><button type="button" class="dungeon-title-btn" ${dungeonDetailAttrs(ev)}>${esc(dungeonDisplayName(d, diff))}</button></strong>
                   <span class="chip ${isWin ? 'chip-box' : ''}">${badgeText}</span>
                 </div>
                 <div class="search-item-meta">首领：${esc(d.boss)} · 命中 <strong>${ev.hitCount}</strong> 件目标</div>
@@ -656,7 +728,7 @@
                 </div>
                 ${
                   ev.hitCount > 0
-                    ? `<div class="hit-owners" style="margin-top:6px;">${ev.matchedItems.map((m) => `<span class="hit-owner-tag">${esc(m.eq.name)}</span>`).join('')}</div>`
+                    ? `<div class="hit-owners" style="margin-top:6px;">${ev.matchedItems.map((m) => renderTrackItem(m)).join('')}</div>`
                     : `<div class="search-item-meta" style="margin-top:4px;">无命中目标</div>`
                 }
               </div>
@@ -686,7 +758,7 @@
           </section>
 
           <!-- 核心卡片 2：体力 + 晶钥石 + 异辉晶钥石 三轨协同 -->
-          <section class="paper-card accent-stripe-amber">
+          <section class="paper-card accent-stripe-amber track-advice">
             <div class="paper-card-hd">
               <h2 class="paper-card-title">
                 <span>体力 × 晶钥石 × 异辉晶钥石 · 三轨协同建议</span>
@@ -719,6 +791,15 @@
           </section>
         `;
       }
+    }
+
+    const last = graduationHistory[graduationHistory.length - 1];
+    if (last) {
+      rightBodyHtml += `
+        <div class="track-feedback" role="status">
+          ✓ ${esc(D.CHAR_MAP[last.char].name)} · ${esc(D.EQUIP_MAP[last.eq].name)} 已毕业
+          <button type="button" data-action="undo-track">撤销</button>
+        </div>`;
     }
 
     return `
@@ -2393,6 +2474,7 @@
   // 全局点击委托
   document.addEventListener('click', (e) => {
     const target = e.target.closest('[data-action], [data-tab], [data-diff], [data-search-type]');
+    if (!e.target.closest('#trackOwnerPicker, [data-action="pick-track-owner"]')) closeTrackPicker();
     if (!target) {
       if (!e.target.closest('#globalSearchWrap')) {
         elSearchDropdown.hidden = true;
@@ -2466,10 +2548,24 @@
       case 'close-modal':
         closeModal();
         break;
-      case 'mark-graduated':
-        S.markSlotGraduated(target.dataset.char, target.dataset.slot);
-        showToast('该装备已毕业，已重新计算刷取方案');
+      case 'pick-track-owner':
+        toggleTrackPicker(target);
         break;
+      case 'close-track-picker':
+        closeTrackPicker(true);
+        break;
+      case 'graduate-track':
+      case 'mark-graduated': {
+        const { char, eq } = target.dataset;
+        graduationHistory.push({ char, eq });
+        withGraduationHistory(() => S.markSlotGraduated(char, D.EQUIP_MAP[eq].slot));
+        break;
+      }
+      case 'undo-track': {
+        const last = graduationHistory.pop();
+        if (last) withGraduationHistory(() => S.toggleSlotOwned(last.char, D.EQUIP_MAP[last.eq].slot));
+        break;
+      }
       case 'set-solution-idx':
         ui.plannerSolutionIdx = Number(target.dataset.val) || 0;
         render();
@@ -2482,9 +2578,12 @@
         ui.rankingTypeFilter = target.dataset.val;
         render();
         break;
-      case 'set-field':
-        S.setField(target.dataset.field, target.dataset.val);
+      case 'set-field': {
+        const { field, val } = target.dataset;
+        if (field === 'plannerSubTab') withGraduationHistory(() => S.setField(field, val));
+        else S.setField(field, val);
         break;
+      }
       case 'go-tab':
         if (target.dataset.subtab) S.setField('archiveSubTab', target.dataset.subtab);
         S.setField('activeTab', target.dataset.tab);
@@ -2714,7 +2813,8 @@
       elSearchInput.focus();
       elSearchInput.select();
     } else if (e.key === 'Escape') {
-      if (!elModalBackdrop.hidden) closeModal();
+      if (document.getElementById('trackOwnerPicker')) closeTrackPicker(true);
+      else if (!elModalBackdrop.hidden) closeModal();
       else elSearchDropdown.hidden = true;
     }
   });
@@ -2722,6 +2822,7 @@
   // 订阅状态变更与本地同步状态，首次渲染
   let lastNotifiedMissingErr = '';
   S.subscribe(() => {
+    if (!keepGraduationHistory) graduationHistory.length = 0;
     render();
     const summary = document.getElementById('saveSummaryMeta');
     if (summary) summary.textContent = describeProgress(S.getState());
